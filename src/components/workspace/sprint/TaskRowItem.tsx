@@ -201,7 +201,7 @@ export function TaskRowItem({
                 isClosedSprint
                   ? "Không thể xóa công việc trong Sprint đã đóng"
                   : isActiveSprint && task.status !== "TODO"
-                    ? "Trong Sprint đang diễn ra, chỉ cho phép xóa công việc ở trạng thái Cần làm (TODO)"
+                    ? "Trong Sprint đang diễn ra, chỉ cho phép xóa công việc ở trạng thái Cần làm"
                     : "Chọn công việc để xóa hoặc thao tác hàng loạt"
               }
             />
@@ -325,7 +325,7 @@ export function TaskRowItem({
                   onUpdateStatus(task.id, "DONE");
                 }}
                 className="px-2.5 py-0.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-mono text-[10px] font-extrabold transition-all flex items-center gap-1 cursor-pointer shadow-xs hover:shadow shrink-0"
-                title="PM nghiệm thu và duyệt công việc sang ĐÃ XONG (DONE)"
+                title="Nghiệm thu và duyệt công việc hoàn thành"
               >
                 <Check className="w-3 h-3 stroke-[3]" />
                 <span>Duyệt</span>
@@ -410,7 +410,7 @@ export function TaskRowItem({
               }}
               title={
                 !isPM && task.status === "DONE"
-                  ? "Công việc đã được PM duyệt hoàn thành (DONE) và không thể chuyển trạng thái"
+                  ? "Công việc đã được nghiệm thu hoàn thành và không thể chuyển trạng thái"
                   : !canEditTaskFields && !isPM
                   ? "Chỉ PM hoặc người phụ trách công việc này mới được cập nhật trạng thái"
                   : undefined

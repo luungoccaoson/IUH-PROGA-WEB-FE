@@ -556,7 +556,7 @@ export function TaskDetailDrawer({
                 value={status}
                 title={
                   !isPM && task.status === "DONE"
-                    ? "Công việc đã được PM duyệt hoàn thành (DONE) và không thể chuyển trạng thái"
+                    ? "Công việc đã được nghiệm thu hoàn thành và không thể chuyển trạng thái"
                     : undefined
                 }
                 onChange={(e) => setStatus(e.target.value as TaskStatus)}
