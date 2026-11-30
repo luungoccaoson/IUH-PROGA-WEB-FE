@@ -47,7 +47,7 @@ export function InlineCreateTask({ sprintId, onCreate }: InlineCreateTaskProps) 
       className="p-3 bg-[#F9FAFB] border border-[#E5E7EB] rounded-xl flex items-center gap-3 animate-in fade-in duration-150 font-sans text-xs"
     >
       <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-gray-100 text-gray-700 shrink-0">
-        Cần làm (TODO)
+        Cần làm
       </span>
 
       <input

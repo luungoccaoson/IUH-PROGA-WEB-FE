@@ -71,6 +71,55 @@ export interface AiKnowledgeSampleItem {
   createdAt?: string;
 }
 
+
+export interface CompletedTaskItem {
+  taskId: number;
+  taskTitle: string;
+  assigneeName?: string;
+  completedAt?: string;
+  sprintName?: string;
+}
+
+export interface TechnicalImpedimentItem {
+  taskId?: number;
+  taskTitle?: string;
+  assigneeName?: string;
+  issueSummary: string;
+  severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  sourceContext?: string;
+  suggestedAction?: string;
+}
+
+export interface MemberWorkloadPlanItem {
+  userId?: number;
+  memberName: string;
+  role?: string;
+  activeTasksCount: number;
+  nextPlannedTasks: string[];
+  workloadStatus: "UNDERLOAD" | "BALANCED" | "HIGH" | "OVERLOAD";
+  keyNotes?: string;
+}
+
+export interface SynthesizedReportResponse {
+  spaceId: number;
+  spaceTitle: string;
+  sprintId?: number;
+  sprintName?: string;
+  generatedAt: string;
+  executiveSummary: string;
+  completedTasks: CompletedTaskItem[];
+  technicalImpediments: TechnicalImpedimentItem[];
+  memberWorkloadPlans: MemberWorkloadPlanItem[];
+  totalTasks: number;
+  completedCount: number;
+  inProgressCount: number;
+  inReviewCount: number;
+  todoCount: number;
+  completionRatePercent: number;
+  identifiedRisksSummary?: string;
+  recommendedFocus?: string;
+}
+
 export const aiService = {
   // Knowledge Harvesting: Lưu trữ mẫu phân rã không gian làm việc thành công vào tập tri thức động
   harvestKnowledge: async (payload: KnowledgeHarvestRequest): Promise<void> => {
@@ -154,4 +203,21 @@ export const aiService = {
     );
     return response.data.data;
   },
+
+  // Information Synthesizer Agent: Tong hop bao cao tien do tuan tu Thao luan va Nhat ky hoat dong
+  synthesizeWeeklyReport: async (
+    spaceId: number,
+    sprintId?: number
+  ): Promise<SynthesizedReportResponse> => {
+    const params: Record<string, any> = {};
+    if (sprintId) {
+      params.sprintId = sprintId;
+    }
+    const response = await apiClient.get<ApiResponse<SynthesizedReportResponse>>(
+      `/ai/agents/synthesize-report/${spaceId}`,
+      { params, timeout: 120000 }
+    );
+    return response.data.data;
+  },
+
 };

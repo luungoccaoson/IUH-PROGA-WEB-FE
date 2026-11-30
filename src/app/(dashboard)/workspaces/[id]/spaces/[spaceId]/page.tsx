@@ -14,6 +14,7 @@ import { SpaceOverviewTab } from "@/components/space/SpaceOverviewTab";
 import { SpaceTimelineTab } from "@/components/space/SpaceTimelineTab";
 import { SpaceMembersTab } from "@/components/space/SpaceMembersTab";
 import { SpaceDiscussionsTab } from "@/components/space/SpaceDiscussionsTab";
+import { SpaceReportTab } from "@/components/space/SpaceReportTab";
 import { EditSpaceModal } from "@/components/space/EditSpaceModal";
 import { AddSpaceMemberModal } from "@/components/space/AddSpaceMemberModal";
 import { SpaceAiCopilotDrawer } from "@/components/workspace/SpaceAiCopilotDrawer";
@@ -422,6 +423,19 @@ export default function SpaceDetailPage() {
                 sprints={sprints}
                 members={members}
                 currentUserId={currentUser?.id}
+                onSelectTask={handleSelectTaskToggle}
+              />
+            </div>
+          )}
+
+          {/* TAB 7: REPORT */}
+          {activeTab === "report" && space && (
+            <div className="animate-in fade-in duration-200">
+              <SpaceReportTab
+                space={space}
+                tasks={tasks}
+                sprints={sprints}
+                members={members}
                 onSelectTask={handleSelectTaskToggle}
               />
             </div>

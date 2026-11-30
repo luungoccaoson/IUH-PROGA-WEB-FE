@@ -218,7 +218,7 @@ export function SprintKanbanBoard({
       const parsed = parseTaskDescriptionWithChecklist(revertModalTask.description);
       let newBase = parsed.baseDescription || "";
       if (revertReason.trim()) {
-        const note = `\n\n> ⚠️ **Yêu cầu chỉnh sửa (${isPM ? "Trưởng dự án (PM)" : "Trợ lý (Assistant)"} - ${new Date().toLocaleDateString("vi-VN")}):** ${revertReason.trim()}`;
+        const note = `\n\n> ⚠️ **Yêu cầu chỉnh sửa (${isPM ? "Quản lý Space" : "Trợ lý điều phối"} - ${new Date().toLocaleDateString("vi-VN")}):** ${revertReason.trim()}`;
         newBase = newBase ? `${newBase}${note}` : note.trim();
       }
       const updatedDescription = serializeTaskDescriptionWithChecklist(
@@ -772,7 +772,7 @@ export function SprintKanbanBoard({
                                   updateTaskStatus(task.id, "DONE");
                                 }}
                                 className="flex-1 py-1 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-mono text-[10px] font-extrabold transition-all flex items-center justify-center gap-1 cursor-pointer shadow-xs hover:shadow"
-                                title="Nghiệm thu đạt yêu cầu và chuyển sang ĐÃ XONG (DONE)"
+                                title="Nghiệm thu đạt yêu cầu và chuyển sang hoàn thành"
                               >
                                 <Check className="w-3 h-3 stroke-[3]" />
                                 <span>Duyệt Done</span>

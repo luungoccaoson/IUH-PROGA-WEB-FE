@@ -37,6 +37,7 @@ import {
 import { AiChatWindow } from "../ai/AiChatWindow";
 import { AiDecomposedResults } from "../ai/AiDecomposedResults";
 import { PmExecutiveReportView } from "./PmExecutiveReportView";
+import { SpaceReportTab } from "../space/SpaceReportTab";
 import { Space, Task, Sprint, User } from "@/types";
 import { SpaceRoleType } from "@/utils/roleAssignment";
 import {
@@ -47,7 +48,7 @@ import {
   serializeTaskDescriptionWithChecklist,
 } from "@/utils/aiTaskAssistant";
 
-type CopilotMode = "personal" | "risk" | "acceptance" | "decompose";
+type CopilotMode = "personal" | "risk" | "acceptance" | "decompose" | "report";
 
 interface SpaceAiCopilotDrawerProps {
   isOpen: boolean;
@@ -980,6 +981,20 @@ ${item.suggestedMemberName ? `👤 Phân công cho: ${item.suggestedMemberName}\
               <span>Phân rã Task</span>
             </button>
           )}
+          {isCoordinator && (
+            <button
+              type="button"
+              onClick={() => setActiveMode("report")}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                activeMode === "report"
+                  ? "bg-white text-[#111827] shadow-2xs"
+                  : "text-gray-300 hover:text-white"
+              }`}
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Tổng hợp Báo cáo</span>
+            </button>
+          )}
 
         </div>
 
@@ -1254,10 +1269,7 @@ ${item.suggestedMemberName ? `👤 Phân công cho: ${item.suggestedMemberName}\
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    const report = generateLocalPmReport();
-                    setPmReportText(report);
-                  }}
+                  onClick={() => setActiveMode("report")}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer shrink-0"
                   title="Xuất báo cáo tiến độ tức thì"
                 >
@@ -1797,6 +1809,20 @@ ${item.suggestedMemberName ? `👤 Phân công cho: ${item.suggestedMemberName}\
         {/* ====================================================================
             MODE 4: AI PHÂN RÃ TASK TỪ TÀI LIỆU (Dành cho PM & ASSISTANT)
             ==================================================================== */}
+        {/* ====================================================================
+            MODE 5: BÁO CÁO TIẾN ĐỘ TUẦN (INFORMATION SYNTHESIZER AGENT)
+            ==================================================================== */}
+        {activeMode === "report" && isCoordinator && (
+          <div className="space-y-4 animate-in fade-in duration-150">
+            <SpaceReportTab
+              space={space}
+              tasks={existingTasks}
+              sprints={spaceSprints}
+              members={members}
+            />
+          </div>
+        )}
+
         {activeMode === "decompose" && isCoordinator && (
           <div className="space-y-4 animate-in fade-in duration-150">
             <AiChatWindow

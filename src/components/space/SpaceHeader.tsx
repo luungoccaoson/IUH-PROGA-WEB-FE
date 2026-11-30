@@ -17,12 +17,13 @@ import {
   Sparkles,
   Crown,
   MessageSquare,
+  BarChart3,
 } from "lucide-react";
 import { Space } from "@/types";
 import { SpaceRoleType } from "@/utils/roleAssignment";
 import { NotificationBell } from "@/components/shared/NotificationBell";
 
-export type TabType = "overview" | "tasks" | "kanban" | "timeline" | "members" | "discussions";
+export type TabType = "overview" | "tasks" | "kanban" | "timeline" | "members" | "discussions" | "report";
 
 interface SpaceHeaderProps {
   workspaceId: number;
@@ -60,10 +61,10 @@ export function SpaceHeader({
       return (
         <span
           className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-300 font-mono text-[10px] font-extrabold uppercase tracking-wider"
-          title="Người tạo Space (PM): Toàn quyền quản trị Space, phân quyền và duyệt hoàn thành (DONE) mọi công việc"
+          title="Người tạo Space: Toàn quyền quản trị Space, phân quyền và nghiệm thu hoàn thành mọi công việc"
         >
           <Crown className="w-3 h-3 text-amber-600" />
-          Quản lý Space (PM)
+          Quản lý Space
         </span>
       );
     }
@@ -71,20 +72,20 @@ export function SpaceHeader({
       return (
         <span
           className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-800 border border-purple-200 font-mono text-[10px] font-extrabold uppercase tracking-wider"
-          title="Trợ lý điều phối (ASSISTANT): Hỗ trợ AI phân rã nháp, chỉnh sửa deadline, sắp xếp Kanban (Không có quyền chốt DONE hoặc xóa dữ liệu)"
+          title="Trợ lý điều phối: Hỗ trợ AI phân rã nháp, chỉnh sửa deadline, sắp xếp Kanban (Không có quyền chốt hoàn thành hoặc xóa dữ liệu)"
         >
           <Sparkles className="w-3 h-3 text-purple-600" />
-          Trợ lý điều phối (ASSISTANT)
+          Trợ lý điều phối
         </span>
       );
     }
     return (
       <span
         className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px] font-extrabold uppercase tracking-wider"
-        title="Thành viên (MEMBER): Tự nhận việc trống, tạo task cá nhân, cập nhật tiến độ và bấm Hoàn thành để chờ PM duyệt"
+        title="Thành viên: Tự nhận việc trống, tạo task cá nhân, cập nhật tiến độ và bấm Hoàn thành để chờ Quản lý duyệt"
       >
         <UserCheck className="w-3 h-3 text-blue-600" />
-        Thành viên (MEMBER)
+        Thành viên
       </span>
     );
   };
@@ -262,6 +263,17 @@ export function SpaceHeader({
         >
           <MessageSquare className="w-4 h-4" />
           Thảo luận & Nhật ký
+        </button>
+        <button
+          onClick={() => setActiveTab("report")}
+          className={`flex items-center gap-2 px-4 py-3 border-b-2 -mb-px transition-all ${
+            activeTab === "report"
+              ? "border-[#111827] text-[#111827]"
+              : "border-transparent hover:text-[#111827]"
+          }`}
+        >
+          <BarChart3 className="w-4 h-4" />
+          Báo cáo tiến độ
         </button>
       </div>
     </div>
