@@ -2,7 +2,7 @@
 // Space detail page route: /workspaces/[id]/spaces/[spaceId]
 
 import React, { useState, useEffect } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Sparkles, ShieldAlert } from "lucide-react";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { workspaceService } from "@/services/workspace.service";
@@ -13,6 +13,8 @@ import { SpaceHeader, TabType } from "@/components/space/SpaceHeader";
 import { SpaceOverviewTab } from "@/components/space/SpaceOverviewTab";
 import { SpaceTimelineTab } from "@/components/space/SpaceTimelineTab";
 import { SpaceMembersTab } from "@/components/space/SpaceMembersTab";
+import { SpaceDiscussionsTab } from "@/components/space/SpaceDiscussionsTab";
+import { SpaceReportTab } from "@/components/space/SpaceReportTab";
 import { EditSpaceModal } from "@/components/space/EditSpaceModal";
 import { AddSpaceMemberModal } from "@/components/space/AddSpaceMemberModal";
 import { SpaceAiCopilotDrawer } from "@/components/workspace/SpaceAiCopilotDrawer";
@@ -26,13 +28,16 @@ import { roleIdToSpaceRole } from "@/utils/roleAssignment";
 export default function SpaceDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const queryTaskId = searchParams.get("taskId");
   const { user: currentUser } = useAuthStore();
 
   const workspaceId = parseInt(params.id as string, 10);
   const spaceId = parseInt(params.spaceId as string, 10);
 
   const [activeTab, setActiveTab] = useState<TabType>("overview");
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [pageSelectedTask, setPageSelectedTask] = useState<Task | null>(null);
+  const [isChildDrawerOpen, setIsChildDrawerOpen] = useState(false);
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
 
   // Data States
@@ -42,7 +47,6 @@ export default function SpaceDetailPage() {
   const [sprints, setSprints] = useState<Sprint[]>([]);
   const [members, setMembers] = useState<any[]>([]);
   const [rawSpaceMembers, setRawSpaceMembers] = useState<any[]>([]);
-  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [accessDenied, setAccessDenied] = useState(false);
@@ -179,6 +183,39 @@ export default function SpaceDetailPage() {
     };
   }, [workspaceId, spaceId, activeTab]);
 
+  // Tự động mở bảng chi tiết Task khi liên kết từ thông báo có ?taskId=...
+  useEffect(() => {
+    if (queryTaskId && tasks.length > 0) {
+      const targetId = parseInt(queryTaskId, 10);
+      const found = tasks.find((t) => t.id === targetId);
+      if (found) {
+        setPageSelectedTask(found);
+        // Xóa query param ?taskId=... khỏi thanh địa chỉ để không bị lưu trạng thái cũ
+        if (typeof window !== "undefined") {
+          const url = new URL(window.location.href);
+          url.searchParams.delete("taskId");
+          window.history.replaceState({}, "", url.pathname + (url.search ? url.search : ""));
+        }
+      }
+    }
+  }, [queryTaskId, tasks]);
+
+  // Lắng nghe sự kiện mở task trực tiếp từ chuông thông báo (khi đang ở cùng Space)
+  useEffect(() => {
+    const handleOpenTaskEvent = (e: any) => {
+      const { taskId, spaceId: targetSpaceId } = e.detail || {};
+      if (targetSpaceId && targetSpaceId !== spaceId) return;
+      if (taskId && tasks.length > 0) {
+        const found = tasks.find((t) => t.id === Number(taskId));
+        if (found) {
+          setPageSelectedTask(found);
+        }
+      }
+    };
+    window.addEventListener("open_task_detail", handleOpenTaskEvent);
+    return () => window.removeEventListener("open_task_detail", handleOpenTaskEvent);
+  }, [spaceId, tasks]);
+
   // Handle Edit Space
   const handleUpdateSpace = async (data: { name: string; startDate?: string; endDate?: string }) => {
     const updated = await workspaceService.updateSpace(spaceId, {
@@ -202,11 +239,11 @@ export default function SpaceDetailPage() {
 
   const handleTabChange = (tab: TabType) => {
     setActiveTab(tab);
-    setSelectedTask(null);
-    setIsDrawerOpen(false);
+    setPageSelectedTask(null);
+    setIsChildDrawerOpen(false);
   };
 
-  const isDrawerVisible = isDrawerOpen || Boolean(selectedTask);
+  const isDrawerVisible = Boolean(pageSelectedTask) || isChildDrawerOpen;
 
   if (loading) {
     return (
@@ -263,26 +300,28 @@ export default function SpaceDetailPage() {
   }
 
   const handleSelectTaskToggle = (task: Task) => {
-    if (isDrawerOpen && selectedTask?.id === task.id) {
-      setIsDrawerOpen(false);
-      setSelectedTask(null);
+    if (pageSelectedTask?.id === task.id) {
+      setPageSelectedTask(null);
     } else {
-      setSelectedTask(task);
-      setIsDrawerOpen(true);
+      setPageSelectedTask(task);
+    }
+  };
+
+  const handleChildDrawerStateChange = (isOpen: boolean) => {
+    setIsChildDrawerOpen(isOpen);
+    if (isOpen) {
+      // Khi component con (Kanban / Backlog) mở drawer của nó, đóng drawer của trang để không bao giờ bị đè!
+      setPageSelectedTask(null);
     }
   };
 
   return (
     <>
-      {/* Outer Page Container: Pushed inward (margin-right 410px) when task detail drawer is open so content is never covered! */}
+      {/* Outer Page Container: Pushed inward (margin-right 540px) when task detail drawer is open so content is never covered! */}
       <div
         className={`space-y-6 animate-in fade-in duration-300 transition-all duration-300 ease-in-out ${
-          isDrawerVisible ? "mr-[410px]" : ""
+          isDrawerVisible ? "lg:mr-[540px] lg:max-w-[calc(100%-540px)]" : ""
         }`}
-        style={{
-          width: isDrawerVisible ? "calc(100% - 410px)" : "100%",
-          transition: "all 0.3s ease-in-out",
-        }}
       >
         {/* Modular Header */}
         <SpaceHeader
@@ -310,6 +349,8 @@ export default function SpaceDetailPage() {
               sprints={sprints}
               members={members}
               currentUser={currentUser}
+              isPM={isSpacePM}
+              isAssistant={isSpaceAssistant}
               onViewTasks={() => setActiveTab("tasks")}
               onSelectTask={handleSelectTaskToggle}
             />
@@ -324,7 +365,7 @@ export default function SpaceDetailPage() {
                 isPM={isSpacePM}
                 isAssistant={isSpaceAssistant}
                 currentUserId={currentUser?.id}
-                onDrawerStateChange={setIsDrawerOpen}
+                onDrawerStateChange={handleChildDrawerStateChange}
               />
             </div>
           )}
@@ -338,7 +379,7 @@ export default function SpaceDetailPage() {
                 isAssistant={isSpaceAssistant}
                 currentUserId={currentUser?.id}
                 members={members}
-                onDrawerStateChange={setIsDrawerOpen}
+                onDrawerStateChange={handleChildDrawerStateChange}
               />
             </div>
           )}
@@ -369,6 +410,33 @@ export default function SpaceDetailPage() {
                 onOpenAddMember={() => setIsAddMemberOpen(true)}
                 onSelectTask={handleSelectTaskToggle}
                 onRoleUpdated={() => fetchData(true)}
+              />
+            </div>
+          )}
+
+          {/* TAB 6: DISCUSSIONS & ACTIVITY LOGS */}
+          {activeTab === "discussions" && (
+            <div className="animate-in fade-in duration-200">
+              <SpaceDiscussionsTab
+                spaceId={spaceId}
+                tasks={tasks}
+                sprints={sprints}
+                members={members}
+                currentUserId={currentUser?.id}
+                onSelectTask={handleSelectTaskToggle}
+              />
+            </div>
+          )}
+
+          {/* TAB 7: REPORT */}
+          {activeTab === "report" && space && (
+            <div className="animate-in fade-in duration-200">
+              <SpaceReportTab
+                space={space}
+                tasks={tasks}
+                sprints={sprints}
+                members={members}
+                onSelectTask={handleSelectTaskToggle}
               />
             </div>
           )}
@@ -403,29 +471,28 @@ export default function SpaceDetailPage() {
         />
       )}
 
-      {/* Task Detail Drawer when selecting task from Timeline / Mindmap / Overview */}
-      {selectedTask && isDrawerOpen && (
+      {/* Task Detail Drawer when selecting task from Timeline / Mindmap / Overview / Notifications */}
+      {pageSelectedTask && (
         <TaskDetailDrawer
-          task={selectedTask}
-          taskNumber={selectedTask ? taskNumberMap.get(selectedTask.id) : undefined}
+          task={pageSelectedTask}
+          taskNumber={pageSelectedTask ? taskNumberMap.get(pageSelectedTask.id) : undefined}
           isPM={isSpacePM}
           isAssistant={isSpaceAssistant}
           currentUserId={currentUser?.id}
           members={members}
           isClosedSprint={Boolean(
-            selectedTask?.sprintId &&
-            sprints.find((s) => s.id === selectedTask.sprintId)?.status === "CLOSED"
+            pageSelectedTask?.sprintId &&
+            sprints.find((s) => s.id === pageSelectedTask.sprintId)?.status === "CLOSED"
           )}
           isActiveSprint={Boolean(
-            selectedTask?.sprintId &&
-            sprints.find((s) => s.id === selectedTask.sprintId)?.status === "ACTIVE"
+            pageSelectedTask?.sprintId &&
+            sprints.find((s) => s.id === pageSelectedTask.sprintId)?.status === "ACTIVE"
           )}
           onClose={() => {
-            setSelectedTask(null);
-            setIsDrawerOpen(false);
+            setPageSelectedTask(null);
           }}
           onUpdate={async (tId, data) => {
-            const current = tasks.find((t) => t.id === tId) || selectedTask;
+            const current = tasks.find((t) => t.id === tId) || pageSelectedTask;
             const formatIso = (dateStr?: string, isEnd = false) => {
               if (!dateStr) return undefined;
               if (dateStr.includes("T")) return dateStr;
@@ -445,15 +512,14 @@ export default function SpaceDetailPage() {
             };
 
             const updated = await taskService.updateTask(tId, payload);
-            setSelectedTask(updated);
+            setPageSelectedTask(updated);
             setTasks((prev) => prev.map((t) => (t.id === tId ? updated : t)));
             await fetchData(true); // Silent re-render without remounting page!
             window.dispatchEvent(new CustomEvent("space_tasks_updated"));
           }}
           onDelete={async (tId) => {
             await taskService.deleteTask(tId);
-            setSelectedTask(null);
-            setIsDrawerOpen(false);
+            setPageSelectedTask(null);
             setTasks((prev) => prev.filter((t) => t.id !== tId));
             await fetchData(true); // Silent re-render without remounting page!
             window.dispatchEvent(new CustomEvent("space_tasks_updated"));

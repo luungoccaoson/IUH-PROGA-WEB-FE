@@ -71,6 +71,82 @@ export interface AiKnowledgeSampleItem {
   createdAt?: string;
 }
 
+
+export interface CompletedTaskItem {
+  taskId?: number;
+  taskCode?: string;
+  title?: string;
+  taskTitle?: string;
+  assigneeName?: string;
+  completedDate?: string;
+  completedAt?: string;
+  sprintName?: string;
+  note?: string;
+}
+
+export interface TechnicalImpedimentItem {
+  taskId?: number;
+  taskCode?: string;
+  taskTitle?: string;
+  assigneeName?: string;
+  issueDescription?: string;
+  issueSummary?: string;
+  severity: string;
+  source?: string;
+  sourceContext?: string;
+  suggestedFix?: string;
+  suggestedAction?: string;
+}
+
+export interface MemberWorkloadPlanItem {
+  memberId?: number;
+  userId?: number;
+  memberName: string;
+  jobTitle?: string;
+  role?: string;
+  doneCount?: number;
+  inProgressCount?: number;
+  activeTasksCount?: number;
+  currentTask?: string;
+  nextPlannedTask?: string;
+  nextPlannedTasks?: string[];
+  workloadStatus: string;
+  keyNotes?: string;
+}
+
+export interface SynthesizedReportResponse {
+  spaceId: number;
+  spaceName?: string;
+  spaceTitle?: string;
+  sprintId?: number;
+  sprintName?: string;
+  generatedAt: string;
+  summary?: string;
+  executiveSummary?: string;
+  completedTasks: CompletedTaskItem[];
+  technicalImpediments: TechnicalImpedimentItem[];
+  memberPlans?: MemberWorkloadPlanItem[];
+  memberWorkloadPlans?: MemberWorkloadPlanItem[];
+  totalTasks: number;
+  doneTasks?: number;
+  completedCount?: number;
+  inProgressTasks?: number;
+  inProgressCount?: number;
+  inReviewTasks?: number;
+  inReviewCount?: number;
+  todoTasks?: number;
+  todoCount?: number;
+  overdueTasks?: number;
+  completionRate?: number;
+  completionRatePercent?: number;
+  pmRecommendations?: string[];
+  identifiedRisksSummary?: string;
+  recommendedFocus?: string;
+  markdownReport?: string;
+}
+
+const inFlightReportRequests = new Map<string, Promise<SynthesizedReportResponse>>();
+
 export const aiService = {
   // Knowledge Harvesting: Lưu trữ mẫu phân rã không gian làm việc thành công vào tập tri thức động
   harvestKnowledge: async (payload: KnowledgeHarvestRequest): Promise<void> => {
@@ -154,4 +230,35 @@ export const aiService = {
     );
     return response.data.data;
   },
+
+  // Information Synthesizer Agent: Tổng hợp báo cáo tiến độ tuần (chống gọi trùng lặp đồng thời)
+  synthesizeWeeklyReport: async (
+    spaceId: number,
+    sprintId?: number
+  ): Promise<SynthesizedReportResponse> => {
+    const requestKey = `${spaceId}_${sprintId ?? "ALL"}`;
+    const existing = inFlightReportRequests.get(requestKey);
+    if (existing) {
+      return existing;
+    }
+
+    const params: Record<string, any> = {};
+    if (sprintId) {
+      params.sprintId = sprintId;
+    }
+
+    const promise = apiClient
+      .get<ApiResponse<SynthesizedReportResponse>>(
+        `/ai/agents/synthesize-report/${spaceId}`,
+        { params, timeout: 120000 }
+      )
+      .then((response) => response.data.data)
+      .finally(() => {
+        inFlightReportRequests.delete(requestKey);
+      });
+
+    inFlightReportRequests.set(requestKey, promise);
+    return promise;
+  },
+
 };

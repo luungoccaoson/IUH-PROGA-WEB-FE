@@ -1,38 +1,78 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import Link from "next/link";
-import { Sparkles, User, Mail, Lock, UserPlus } from "lucide-react";
+import {
+  User,
+  Mail,
+  Lock,
+  UserPlus,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  Loader2,
+  Sparkles,
+  ArrowRight,
+  CheckCircle2,
+} from "lucide-react";
 import { useAuthStore } from "@/stores/useAuthStore";
-
 import { authService } from "@/services/auth.service";
+import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 
 export default function RegisterPage() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const setAuth = useAuthStore((state) => state.setAuth);
 
+  // Simple visual password strength indicator
+  const passwordStrength = useMemo(() => {
+    if (!password) return { score: 0, label: "", color: "bg-slate-200" };
+    let score = 0;
+    if (password.length >= 6) score++;
+    if (password.length >= 8) score++;
+    if (/[A-Z]/.test(password) && /[0-9]/.test(password)) score++;
+    if (/[^A-Za-z0-9]/.test(password)) score++;
+
+    if (score <= 1) return { score: 1, label: "Yếu", color: "bg-rose-500" };
+    if (score === 2) return { score: 2, label: "Trung bình", color: "bg-amber-500" };
+    if (score === 3) return { score: 3, label: "Khá tốt", color: "bg-sky-500" };
+    return { score: 4, label: "Mạnh", color: "bg-emerald-500" };
+  }, [password]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setErrorMsg("");
 
+    if (password.length < 6) {
+      setErrorMsg("Mật khẩu cần tối thiểu 6 ký tự để đảm bảo an toàn.");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setErrorMsg("Mật khẩu xác nhận không khớp. Vui lòng kiểm tra lại.");
+      return;
+    }
+
+    setLoading(true);
+
     try {
-      // Register new user
-      await authService.register(username, email, password);
-      
-      // Auto login after successful registration
-      const data = await authService.login(email, password);
+      await authService.register(username.trim(), email.trim(), password);
+
+      // Tự động đăng nhập sau khi đăng ký thành công
+      const data = await authService.login(email.trim(), password);
       setAuth(data.user, data.accessToken);
       window.location.href = "/workspaces";
     } catch (err: any) {
       console.error(err);
       setErrorMsg(
-        err.response?.data?.message || 
-        "Đăng ký thất bại. Email hoặc Username có thể đã được sử dụng."
+        err.response?.data?.message ||
+          "Đăng ký thất bại. Email hoặc tên đăng nhập có thể đã được sử dụng."
       );
     } finally {
       setLoading(false);
@@ -40,104 +80,227 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-white text-[#111827] relative overflow-hidden">
-      <div className="w-full max-w-md bg-[#F6F5EF] p-8 rounded-3xl border border-[#E5E7EB] shadow-lg relative z-10">
-        {/* Header Logo */}
-        <div className="text-center space-y-3 mb-8">
-          <Link href="/" className="inline-flex items-center gap-2 group">
-            <div className="w-10 h-10 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center shadow-sm">
-              <Sparkles className="w-5 h-5 text-[#111827]" />
-            </div>
-            <span className="font-extrabold text-2xl tracking-wider text-[#111827] font-sans">PROGA</span>
-          </Link>
-          <h1 className="text-2xl font-bold text-[#111827] font-sans">Đăng Ký Tài Khoản</h1>
-          <p className="text-xs text-[#6B7280] font-mono font-semibold">
-            Tạo tài khoản mới để trải nghiệm hệ sinh thái AI Project Management
-          </p>
+    <AuthSplitLayout mode="register">
+      {/* Form Header */}
+      <div className="space-y-2 mb-6">
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F6F5EF] border border-[#E5E7EB] text-[11px] font-mono font-bold text-[#111827]">
+          <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+          <span>Khởi tạo tài khoản</span>
+        </div>
+        <h1 className="text-2xl sm:text-[26px] font-extrabold text-[#111827] tracking-tight">
+          Đăng ký tài khoản mới
+        </h1>
+        <p className="text-xs sm:text-sm text-[#6B7280] leading-relaxed">
+          Chỉ mất vài giây để tạo Workspace và trải nghiệm đầy đủ tính năng AI quản trị dự án.
+        </p>
+      </div>
+
+      {/* Error Alert */}
+      {errorMsg && (
+        <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2.5 animate-in fade-in duration-150">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {/* Register Form */}
+      <form onSubmit={handleSubmit} className="space-y-3.5">
+        {/* Username */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="register-username"
+            className="text-xs font-bold text-[#111827] block"
+          >
+            Tên đăng nhập
+          </label>
+          <div className="relative group">
+            <User className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="register-username"
+              type="text"
+              required
+              autoComplete="username"
+              placeholder="sonluu_dev"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAF7] focus:bg-white text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:border-[#111827] focus:ring-4 focus:ring-slate-900/5 transition-all"
+            />
+          </div>
         </div>
 
-        {errorMsg && (
-          <div className="mb-4 p-3 rounded-xl bg-[#FDEDEC] border border-[#FDEDEC] text-[#D93025] text-xs text-center font-mono font-bold">
-            {errorMsg}
-          </div>
-        )}
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4 font-sans">
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[#111827] font-mono">
-              Tên hiển thị (Username)
-            </label>
-            <div className="relative">
-              <User className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3.5" />
-              <input
-                type="text"
-                required
-                placeholder="sonluu_dev"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E5E7EB] bg-white text-sm text-[#111827] focus:outline-none focus:border-[#111827] shadow-sm"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[#111827] font-mono">
-              Email cá nhân / công việc
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3.5" />
-              <input
-                type="email"
-                required
-                placeholder="developer@proga.vn"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E5E7EB] bg-white text-sm text-[#111827] focus:outline-none focus:border-[#111827] shadow-sm"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[#111827] font-mono">
-              Mật khẩu bảo mật
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3.5" />
-              <input
-                type="password"
-                required
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E5E7EB] bg-white text-sm text-[#111827] focus:outline-none focus:border-[#111827] shadow-sm"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3 rounded-xl bg-[#111827] hover:bg-[#1F2937] text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 mt-6 font-mono disabled:opacity-50"
+        {/* Email */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="register-email"
+            className="text-xs font-bold text-[#111827] block"
           >
-            {loading ? (
-              <span>Đang đăng ký...</span>
-            ) : (
-              <>
-                <UserPlus className="w-4 h-4" />
-                <span>Tạo Tài Khoản</span>
-              </>
-            )}
-          </button>
-        </form>
+            Email cá nhân hoặc công việc
+          </label>
+          <div className="relative group">
+            <Mail className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="register-email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="developer@proga.vn"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAF7] focus:bg-white text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:border-[#111827] focus:ring-4 focus:ring-slate-900/5 transition-all"
+            />
+          </div>
+        </div>
 
-        <div className="mt-6 text-center text-xs text-[#6B7280] font-mono font-semibold">
-          Đã có tài khoản?{" "}
-          <Link href="/login" className="text-[#111827] font-bold hover:underline">
-            Đăng nhập ngay
-          </Link>
+        {/* Password */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label
+              htmlFor="register-password"
+              className="text-xs font-bold text-[#111827] block"
+            >
+              Mật khẩu
+            </label>
+            {password && (
+              <span className="text-[11px] font-semibold text-[#6B7280]">
+                Độ mạnh:{" "}
+                <span className="text-[#111827]">{passwordStrength.label}</span>
+              </span>
+            )}
+          </div>
+          <div className="relative group">
+            <Lock className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="register-password"
+              type={showPassword ? "text" : "password"}
+              required
+              autoComplete="new-password"
+              placeholder="Tối thiểu 6 ký tự"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full pl-10 pr-11 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAF7] focus:bg-white text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:border-[#111827] focus:ring-4 focus:ring-slate-900/5 transition-all"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#6B7280] hover:text-[#111827] rounded-lg transition-colors cursor-pointer"
+              aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+            >
+              {showPassword ? (
+                <EyeOff className="w-4 h-4" />
+              ) : (
+                <Eye className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+
+          {/* Password Strength Bars */}
+          {password && (
+            <div className="grid grid-cols-4 gap-1.5 pt-1">
+              {[1, 2, 3, 4].map((step) => (
+                <div
+                  key={step}
+                  className={`h-1 rounded-full transition-all duration-300 ${
+                    step <= passwordStrength.score
+                      ? passwordStrength.color
+                      : "bg-slate-200"
+                  }`}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Confirm Password */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="register-confirm-password"
+            className="text-xs font-bold text-[#111827] block"
+          >
+            Xác nhận mật khẩu
+          </label>
+          <div className="relative group">
+            <Lock className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="register-confirm-password"
+              type={showConfirmPassword ? "text" : "password"}
+              required
+              autoComplete="new-password"
+              placeholder="Nhập lại mật khẩu"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className={`w-full pl-10 pr-11 py-2.5 rounded-xl border bg-[#FAFAF7] focus:bg-white text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:ring-4 transition-all ${
+                confirmPassword && confirmPassword !== password
+                  ? "border-rose-300 focus:border-rose-500 focus:ring-rose-500/10"
+                  : confirmPassword && confirmPassword === password
+                  ? "border-emerald-300 focus:border-emerald-600 focus:ring-emerald-500/10"
+                  : "border-[#E5E7EB] focus:border-[#111827] focus:ring-slate-900/5"
+              }`}
+            />
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword((prev) => !prev)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#6B7280] hover:text-[#111827] rounded-lg transition-colors cursor-pointer"
+              aria-label={
+                showConfirmPassword
+                  ? "Ẩn mật khẩu xác nhận"
+                  : "Hiện mật khẩu xác nhận"
+              }
+            >
+              {showConfirmPassword ? (
+                <EyeOff className="w-4 h-4" />
+              ) : (
+                <Eye className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+          {confirmPassword && confirmPassword === password && (
+            <p className="text-[11px] text-emerald-600 font-medium flex items-center gap-1 pt-0.5">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              Mật khẩu khớp
+            </p>
+          )}
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full py-3.5 rounded-xl bg-[#111827] hover:bg-[#1F2937] active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-slate-900/15 transition-all flex items-center justify-center gap-2 mt-5 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer group"
+        >
+          {loading ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Đang khởi tạo tài khoản...</span>
+            </>
+          ) : (
+            <>
+              <UserPlus className="w-4 h-4" />
+              <span>Tạo tài khoản và bắt đầu</span>
+              <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+            </>
+          )}
+        </button>
+      </form>
+
+      {/* Divider */}
+      <div className="relative my-5">
+        <div className="absolute inset-0 flex items-center">
+          <div className="w-full border-t border-[#E5E7EB]" />
+        </div>
+        <div className="relative flex justify-center text-[11px]">
+          <span className="px-3 bg-white text-[#6B7280]">
+            Đã có tài khoản PROGA?
+          </span>
         </div>
       </div>
-    </div>
+
+      {/* Bottom Link */}
+      <Link
+        href="/login"
+        className="w-full py-2.5 px-4 rounded-xl bg-[#F6F5EF] hover:bg-[#ECEAE0] border border-[#E5E7EB] text-[#111827] font-bold text-xs transition-colors flex items-center justify-center gap-2"
+      >
+        <span>Đăng nhập ngay</span>
+        <ArrowRight className="w-3.5 h-3.5" />
+      </Link>
+    </AuthSplitLayout>
   );
 }
