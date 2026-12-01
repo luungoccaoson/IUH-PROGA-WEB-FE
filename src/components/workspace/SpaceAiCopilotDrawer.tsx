@@ -124,6 +124,16 @@ export function SpaceAiCopilotDrawer({
   >(null);
   const [pmReportText, setPmReportText] = useState<string | null>(null);
   const [loadingPmReport, setLoadingPmReport] = useState(false);
+  const PM_SUMMARY_CACHE_KEY = `proga_pm_summary_v1_${space.id}`;
+
+  useEffect(() => {
+    try {
+      const cached = localStorage.getItem(PM_SUMMARY_CACHE_KEY);
+      setPmReportText(cached || null);
+    } catch {
+      setPmReportText(null);
+    }
+  }, [PM_SUMMARY_CACHE_KEY]);
 
   // Position Dragging State
   const [position, setPosition] = useState({ x: 0, y: 0 });
@@ -1280,10 +1290,14 @@ ${item.suggestedMemberName ? `👤 Phân công cho: ${item.suggestedMemberName}\
                 <button
                   type="button"
                   onClick={async () => {
+                    if (loadingPmReport) return;
                     setLoadingPmReport(true);
                     try {
                       const rep = await aiService.getPmSummary(space.id);
                       setPmReportText(rep.messageContent);
+                      try {
+                        localStorage.setItem(PM_SUMMARY_CACHE_KEY, rep.messageContent);
+                      } catch {}
                     } catch (e: any) {
                       setPmReportText(generateLocalPmReport());
                     } finally {
@@ -1292,7 +1306,7 @@ ${item.suggestedMemberName ? `👤 Phân công cho: ${item.suggestedMemberName}\
                   }}
                   disabled={loadingPmReport}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white text-[11px] font-semibold rounded-xl border border-white/20 transition-all cursor-pointer shrink-0"
-                  title="Phân tích sâu bằng AI LLM"
+                  title="Chỉ gọi AI phân tích sâu khi bạn bấm nút này"
                 >
                   <span>{loadingPmReport ? "Đang phân tích..." : "AI Phân tích"}</span>
                 </button>
@@ -1303,7 +1317,12 @@ ${item.suggestedMemberName ? `👤 Phân công cho: ${item.suggestedMemberName}\
               <PmExecutiveReportView
                 reportText={pmReportText}
                 spaceName={space.name}
-                onClose={() => setPmReportText(null)}
+                onClose={() => {
+                  setPmReportText(null);
+                  try {
+                    localStorage.removeItem(PM_SUMMARY_CACHE_KEY);
+                  } catch {}
+                }}
               />
             )}
 
