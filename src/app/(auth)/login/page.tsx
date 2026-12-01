@@ -2,14 +2,25 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Sparkles, Mail, Lock, LogIn } from "lucide-react";
+import {
+  Mail,
+  Lock,
+  LogIn,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  Loader2,
+  Sparkles,
+  ArrowRight,
+} from "lucide-react";
 import { useAuthStore } from "@/stores/useAuthStore";
-
 import { authService } from "@/services/auth.service";
+import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const setAuth = useAuthStore((state) => state.setAuth);
@@ -20,14 +31,14 @@ export default function LoginPage() {
     setErrorMsg("");
 
     try {
-      const data = await authService.login(email, password);
+      const data = await authService.login(email.trim(), password);
       setAuth(data.user, data.accessToken);
       window.location.href = "/workspaces";
     } catch (err: any) {
       console.error(err);
       setErrorMsg(
-        err.response?.data?.message || 
-        "Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin."
+        err.response?.data?.message ||
+          "Đăng nhập thất bại. Vui lòng kiểm tra lại tài khoản hoặc mật khẩu."
       );
     } finally {
       setLoading(false);
@@ -35,87 +46,129 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-white text-[#111827] relative overflow-hidden">
-      <div className="w-full max-w-md bg-[#F6F5EF] p-8 rounded-3xl border border-[#E5E7EB] shadow-lg relative z-10">
-        {/* Header Logo */}
-        <div className="text-center space-y-3 mb-8">
-          <Link href="/" className="inline-flex items-center gap-2 group">
-            <div className="w-10 h-10 rounded-xl bg-white border border-[#E5E7EB] flex items-center justify-center shadow-sm">
-              <Sparkles className="w-5 h-5 text-[#111827]" />
-            </div>
-            <span className="font-extrabold text-2xl tracking-wider text-[#111827] font-sans">PROGA</span>
-          </Link>
-          <h1 className="text-2xl font-bold text-[#111827] font-sans">Đăng Nhập Hệ Thống</h1>
-          <p className="text-xs text-[#6B7280] font-mono font-semibold">
-            Truy cập Workspace và làm việc cùng Bộ ba AI Agents
-          </p>
+    <AuthSplitLayout mode="login">
+      {/* Form Header */}
+      <div className="space-y-2 mb-7">
+        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F6F5EF] border border-[#E5E7EB] text-[11px] font-mono font-bold text-[#111827]">
+          <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+          <span>Đăng nhập Workspace</span>
+        </div>
+        <h1 className="text-2xl sm:text-[26px] font-extrabold text-[#111827] tracking-tight">
+          Chào mừng trở lại
+        </h1>
+        <p className="text-xs sm:text-sm text-[#6B7280] leading-relaxed">
+          Nhập thông tin tài khoản để tiếp tục quản lý tiến độ và làm việc cùng AI Agents.
+        </p>
+      </div>
+
+      {/* Error Alert */}
+      {errorMsg && (
+        <div className="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2.5 animate-in fade-in duration-150">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {/* Login Form */}
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-1.5">
+          <label
+            htmlFor="login-email"
+            className="text-xs font-bold text-[#111827] block"
+          >
+            Email hoặc tên đăng nhập
+          </label>
+          <div className="relative group">
+            <Mail className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="login-email"
+              type="text"
+              required
+              autoComplete="username"
+              placeholder="developer@proga.vn hoặc sonluu_pm"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full pl-10 pr-4 py-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAF7] focus:bg-white text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:border-[#111827] focus:ring-4 focus:ring-slate-900/5 transition-all"
+            />
+          </div>
         </div>
 
-        {errorMsg && (
-          <div className="mb-4 p-3 rounded-xl bg-[#FDEDEC] border border-[#FDEDEC] text-[#D93025] text-xs text-center font-mono font-bold">
-            {errorMsg}
-          </div>
-        )}
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4 font-sans">
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[#111827] font-mono">
-              Email hoặc Username
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3.5" />
-              <input
-                type="text"
-                required
-                placeholder="developer@proga.vn hoặc pm_sonluu"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E5E7EB] bg-white text-sm text-[#111827] focus:outline-none focus:border-[#111827] shadow-sm"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[#111827] font-mono">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label
+              htmlFor="login-password"
+              className="text-xs font-bold text-[#111827] block"
+            >
               Mật khẩu
             </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-3.5" />
-              <input
-                type="password"
-                required
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E5E7EB] bg-white text-sm text-[#111827] focus:outline-none focus:border-[#111827] shadow-sm"
-              />
-            </div>
           </div>
+          <div className="relative group">
+            <Lock className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="login-password"
+              type={showPassword ? "text" : "password"}
+              required
+              autoComplete="current-password"
+              placeholder="Nhập mật khẩu của bạn"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full pl-10 pr-11 py-3 rounded-xl border border-[#E5E7EB] bg-[#FAFAF7] focus:bg-white text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:border-[#111827] focus:ring-4 focus:ring-slate-900/5 transition-all"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#6B7280] hover:text-[#111827] rounded-lg transition-colors cursor-pointer"
+              aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+            >
+              {showPassword ? (
+                <EyeOff className="w-4 h-4" />
+              ) : (
+                <Eye className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+        </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3 rounded-xl bg-[#111827] hover:bg-[#1F2937] text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 mt-6 font-mono disabled:opacity-50"
-          >
-            {loading ? (
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full py-3.5 rounded-xl bg-[#111827] hover:bg-[#1F2937] active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-slate-900/15 transition-all flex items-center justify-center gap-2 mt-6 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer group"
+        >
+          {loading ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
               <span>Đang xác thực...</span>
-            ) : (
-              <>
-                <LogIn className="w-4 h-4" />
-                <span>Đăng Nhập</span>
-              </>
-            )}
-          </button>
-        </form>
+            </>
+          ) : (
+            <>
+              <LogIn className="w-4 h-4" />
+              <span>Đăng nhập vào hệ thống</span>
+              <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+            </>
+          )}
+        </button>
+      </form>
 
-        <div className="mt-6 text-center text-xs text-[#6B7280] font-mono font-semibold">
-          Chưa có tài khoản?{" "}
-          <Link href="/register" className="text-[#111827] font-bold hover:underline">
-            Đăng ký tài khoản mới
-          </Link>
+      {/* Divider */}
+      <div className="relative my-6">
+        <div className="absolute inset-0 flex items-center">
+          <div className="w-full border-t border-[#E5E7EB]" />
+        </div>
+        <div className="relative flex justify-center text-[11px]">
+          <span className="px-3 bg-white text-[#6B7280]">
+            Người dùng mới tại PROGA?
+          </span>
         </div>
       </div>
-    </div>
+
+      {/* Bottom Link */}
+      <Link
+        href="/register"
+        className="w-full py-2.5 px-4 rounded-xl bg-[#F6F5EF] hover:bg-[#ECEAE0] border border-[#E5E7EB] text-[#111827] font-bold text-xs transition-colors flex items-center justify-center gap-2"
+      >
+        <span>Tạo tài khoản mới miễn phí</span>
+        <ArrowRight className="w-3.5 h-3.5" />
+      </Link>
+    </AuthSplitLayout>
   );
 }
