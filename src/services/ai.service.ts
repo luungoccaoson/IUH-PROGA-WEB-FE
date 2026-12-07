@@ -181,7 +181,8 @@ export const aiService = {
     spaceId: number,
     requirementText: string,
     threadId?: number | null,
-    currentTasksJson?: string | null
+    currentTasksJson?: string | null,
+    existingSpaceMode?: boolean
   ): Promise<TaskDecompositionResponse> => {
     const response = await apiClient.post<ApiResponse<TaskDecompositionResponse>>(
       "/ai/agents/decompose",
@@ -190,6 +191,7 @@ export const aiService = {
         threadId: threadId || undefined,
         requirementText,
         currentTasksJson: currentTasksJson || undefined,
+        existingSpaceMode: existingSpaceMode ?? false,
       },
       { timeout: 120000 } // Extended 2-minute timeout for AI LLM reasoning
     );
