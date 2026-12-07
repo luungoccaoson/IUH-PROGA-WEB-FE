@@ -49,7 +49,7 @@ export function TaskDecompositionTab({ spaceId, onTasksImported }: TaskDecomposi
       setError("");
       setImportSuccess(false);
 
-      const data = await aiService.decomposeRequirements(spaceId, text.trim());
+      const data = await aiService.decomposeRequirements(spaceId, text.trim(), null, null, true);
       setResult(data);
     } catch (err: any) {
       console.error("Error decomposing requirements:", err);

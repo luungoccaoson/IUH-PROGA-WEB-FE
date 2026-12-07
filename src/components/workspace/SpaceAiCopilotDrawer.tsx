@@ -472,6 +472,8 @@ ${text.trim()}`;
         space.id,
         promptWithContext,
         activeThreadId,
+        null,
+        true,
       );
       setResult(data.tasks && data.tasks.length > 0 ? data : null);
       setActiveThreadId(data.threadId);
@@ -482,14 +484,31 @@ ${text.trim()}`;
         id: Date.now() + 1,
         threadId: data.threadId,
         senderType: "ASSISTANT",
-        messageContent: data.summary,
-        jsonPayload: JSON.stringify(data.tasks),
+        messageContent:
+          data.summary?.trim() ||
+          "AI đã hoàn tất xử lý yêu cầu phân rã công việc.",
+        jsonPayload: JSON.stringify(data.tasks || []),
         createdAt: new Date().toISOString(),
       };
 
       setMessages((prev) => [...prev, assistantMsgObj]);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error in Space AI Copilot:", err);
+      const errMsg =
+        err?.code === "ECONNABORTED"
+          ? "Yêu cầu AI quá thời gian phản hồi. Vui lòng thử lại."
+          : err?.response?.data?.message ||
+            "Không thể kết nối tới AI-Service. Vui lòng thử lại sau giây lát.";
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now() + 2,
+          threadId: activeThreadId || 0,
+          senderType: "ASSISTANT",
+          messageContent: `⚠️ ${errMsg}`,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
     } finally {
       setLoading(false);
     }

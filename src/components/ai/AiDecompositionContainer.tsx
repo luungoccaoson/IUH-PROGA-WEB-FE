@@ -382,7 +382,9 @@ ${text.trim()}`;
       const data = await aiService.decomposeRequirements(
         contextSpaceId,
         finalPromptText,
-        threadIdToSend
+        threadIdToSend,
+        null,
+        targetMode === "EXISTING_SPACE"
       );
       setResult(data.tasks && data.tasks.length > 0 ? data : null);
       setActiveThreadId(data.threadId);
@@ -397,15 +399,32 @@ ${text.trim()}`;
         id: Date.now() + 1,
         threadId: data.threadId,
         senderType: "ASSISTANT",
-        messageContent: data.summary,
-        jsonPayload: JSON.stringify(data.tasks),
+        messageContent:
+          data.summary?.trim() ||
+          "Hệ thống AI đã xử lý yêu cầu nhưng chưa nhận được nội dung tóm tắt. Bạn vui lòng thử gửi lại.",
+        jsonPayload: JSON.stringify(data.tasks || []),
         createdAt: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, assistantMsgObj]);
       loadSpaceThreads(); // Refresh sidebar sessions
     } catch (err: any) {
       console.error("Error decomposing requirements:", err);
-      setError("Không thể phân rã bài toán. Vui lòng kiểm tra kết nối AI-Service.");
+      const errDetail =
+        err?.code === "ECONNABORTED"
+          ? "Yêu cầu phân rã AI quá thời gian phản hồi (timeout). Vui lòng thử lại."
+          : err?.response?.data?.message ||
+            "Không thể kết nối đến AI-Service. Vui lòng kiểm tra trạng thái dịch vụ và thử lại.";
+      setError(errDetail);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now() + 2,
+          threadId: threadIdToSend || 0,
+          senderType: "ASSISTANT",
+          messageContent: `⚠️ ${errDetail}`,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
     } finally {
       setLoading(false);
     }
