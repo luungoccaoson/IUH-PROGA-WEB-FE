@@ -4,7 +4,7 @@ import React from "react";
 import {
   Kanban,
   Bell,
-  Smartphone,
+  Repeat,
   History,
   ShieldCheck,
   Zap,
@@ -16,67 +16,70 @@ const FEATURES = [
     icon: Kanban,
     color: "text-[#111827]",
     bg: "bg-white border-[#E5E7EB]",
-    title: "Bảng Kanban 4 Trạng Thái",
+    title: "Bảng Kanban 4 Trạng Thái & Nghiệm Thu",
     description:
-      "Quản lý trực quan với 4 cột TODO, IN_PROGRESS, REVIEW, DONE. Hỗ trợ kéo thả mượt mà với Optimistic UI updates giúp phản hồi tức thì.",
+      "Quản lý trực quan với 4 cột Cần làm, Đang làm, Chờ duyệt và Hoàn thành. Kiểm soát chặt chẽ luồng nộp duyệt của thành viên và phê duyệt của Quản lý Space.",
   },
   {
     icon: Layers,
     color: "text-[#137333]",
     bg: "bg-[#E6F4EA] border-[#E6F4EA]",
-    title: "Cấu Trúc Workspace & Space",
+    title: "Phân Quyền Workspace & Space Chặt Chẽ",
     description:
-      "Phân tầng tổ chức khoa học từ Workspace tổng quát cho đến các Space theo Sprint/Giai đoạn. Quản lý phân quyền chặt chẽ Admin, PM và Member.",
+      "Tổ chức khoa học từ Workspace đến từng Space dự án với 3 vai trò rõ ràng: Quản lý Space, Trợ lý điều phối và Thành viên thực thi.",
+  },
+  {
+    icon: Repeat,
+    color: "text-[#137333]",
+    bg: "bg-[#E6F4EA] border-[#E6F4EA]",
+    title: "Quản Lý Sprint & Tự Động Rollover",
+    description:
+      "Đóng mở Sprint linh hoạt theo lộ trình thời gian. Tự động chuyển tiếp các công việc chưa hoàn thành sang Sprint kế tiếp mà không mất dấu vết tiến độ.",
   },
   {
     icon: Bell,
     color: "text-[#111827]",
     bg: "bg-white border-[#E5E7EB]",
-    title: "Thông Báo Realtime STOMP",
+    title: "Thông Báo Thời Gian Thực & Email Thông Minh",
     description:
-      "Kết nối WebSocket liên tục tới notification-service. Cập nhật thông báo đẩy (Toast & Unread Badge) khi có thay đổi trạng thái thẻ hay tin nhắn.",
-  },
-  {
-    icon: Smartphone,
-    color: "text-[#137333]",
-    bg: "bg-[#E6F4EA] border-[#E6F4EA]",
-    title: "Mobile App Sync (React Native Expo)",
-    description:
-      "Ứng dụng di động giúp thành viên cập nhật nhanh Task, nhận Push Notification và tương tác với AI Agents mọi lúc mọi nơi.",
+      "Đồng bộ tức thì qua WebSocket và chỉ gửi Email ở những mốc quan trọng như Chờ duyệt, Duyệt hoàn thành và Thảo luận công việc, không gây spam.",
   },
   {
     icon: History,
     color: "text-[#D97706]",
     bg: "bg-[#FEF3C7] border-[#FEF3C7]",
-    title: "Nhật Ký Workspace Logs & Notes",
+    title: "Thảo Luận Thẻ Việc & Nhật Ký Minh Bạch",
     description:
-      "Ghi lại toàn bộ lịch sử biến động dữ liệu (workspace_logs) và thảo luận (task_notes) minh bạch, dễ dàng tra cứu kiểm vết.",
+      "Mọi bình luận trao đổi và lịch sử thay đổi trạng thái đều được lưu vết chi tiết, đồng thời làm nguồn dữ liệu cho tác tử tổng hợp báo cáo tuần.",
   },
   {
     icon: ShieldCheck,
     color: "text-[#D93025]",
     bg: "bg-[#FDEDEC] border-[#FDEDEC]",
-    title: "Bảo Mật API Gateway & JWT",
+    title: "Kiến Trúc Microservices, JWT & Xác Thực OTP",
     description:
-      "Mọi giao tiếp client-server đều đi qua API Gateway cổng 8080 với cơ chế Axios Interceptors tự động đính kèm & refresh JWT Token an toàn.",
+      "Vận hành trên Spring Cloud Gateway, Eureka, PostgreSQL, Redis với xác thực JWT, đổi mật khẩu an toàn và khôi phục mật khẩu qua mã OTP email.",
   },
 ];
 
 export function FeatureGrid() {
   return (
     <section id="features" className="py-24 relative bg-[#F6F5EF]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="w-full max-w-[1600px] mx-auto px-6 sm:px-10 lg:px-14">
         {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto space-y-4 mb-16">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E5E7EB] text-xs font-mono font-bold text-[#111827] shadow-sm">
+        <div className="text-center max-w-4xl mx-auto space-y-4 mb-16">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E5E7EB] text-xs font-mono font-bold text-[#111827] shadow-2xs">
             <Zap className="w-4 h-4 text-[#137333]" />
             <span>Nền Tảng Quản Lý Hiện Đại</span>
           </div>
           <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-[#111827] font-sans">
-            Tính Năng Nổi Bật Dành Cho <span className="underline decoration-2 decoration-[#137333]">Agile Teams</span>
+            Tính Năng Thực Chiến Cho{" "}
+            <span className="underline decoration-2 decoration-[#137333]">
+              Đội Ngũ Agile
+            </span>
           </h2>
           <p className="text-[#6B7280] text-base sm:text-lg font-sans">
-            Được tối ưu cho trải nghiệm người dùng mượt mà, sẵn sàng đáp ứng dự án vừa và lớn.
+            Mọi công cụ từ lập kế hoạch Sprint, kéo thả Kanban, theo dõi rủi ro đến xuất báo cáo Excel đều tích hợp liền mạch trên một nền tảng duy nhất.
           </p>
         </div>
 
@@ -87,13 +90,15 @@ export function FeatureGrid() {
             return (
               <div
                 key={idx}
-                className="bg-white rounded-2xl p-6 border border-[#E5E7EB] flex flex-col justify-between group hover:border-[#111827] transition-all shadow-sm"
+                className="bg-white rounded-2xl p-7 border border-[#E5E7EB] flex flex-col justify-between group hover:border-[#111827] transition-all shadow-2xs"
               >
                 <div>
                   <div
                     className={`w-12 h-12 rounded-xl border flex items-center justify-center mb-5 ${feature.bg}`}
                   >
-                    <IconComponent className={`w-6 h-6 ${feature.color} group-hover:scale-110 transition-transform`} />
+                    <IconComponent
+                      className={`w-6 h-6 ${feature.color} group-hover:scale-110 transition-transform`}
+                    />
                   </div>
                   <h3 className="text-lg font-bold text-[#111827] mb-2 group-hover:text-[#137333] transition-colors font-sans">
                     {feature.title}

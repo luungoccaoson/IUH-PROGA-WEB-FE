@@ -27,6 +27,7 @@ import {
 } from "@/services/ai.service";
 import { toast } from "@/components/shared/ToastProvider";
 import { computeTaskNumberMap, formatTaskCode } from "@/utils/taskNumber";
+import { exportSpaceReportToExcel } from "@/utils/exportReportExcel";
 
 interface SpaceReportTabProps {
   space: Space;
@@ -258,6 +259,31 @@ export function SpaceReportTab({
         localSummary.rate
       : localSummary.rate;
 
+  // Helper: luôn phân giải đúng tên thành viên thật từ danh sách members theo ownerId (tránh hiện "Chưa phân công" hoặc "Thành viên #ID")
+  const memberById = useMemo(() => {
+    const map = new Map<number, User>();
+    members.forEach((m) => map.set(m.id, m));
+    return map;
+  }, [members]);
+
+  const resolveTaskAssigneeName = (task?: Task | null, fallbackName?: string): string => {
+    const ownerId = task?.ownerId ?? task?.assignee?.id;
+    if (ownerId && memberById.has(ownerId)) {
+      const m = memberById.get(ownerId)!;
+      return m.fullName || m.displayName || m.username || m.email;
+    }
+    if (task?.assignee?.fullName) return task.assignee.fullName;
+    if (task?.ownerName) return task.ownerName;
+    if (
+      fallbackName &&
+      !fallbackName.startsWith("Thành viên #") &&
+      fallbackName !== "Chưa phân công"
+    ) {
+      return fallbackName;
+    }
+    return "Chưa phân công";
+  };
+
   // Section 1: Completed Tasks
   const completedList: CompletedTaskItem[] = useMemo(() => {
     if (
@@ -265,7 +291,23 @@ export function SpaceReportTab({
       reportData.completedTasks.length > 0 &&
       !hasDataChangedSinceAi
     ) {
-      return reportData.completedTasks;
+      return reportData.completedTasks.map((item) => {
+        const matched = findTaskFromItem(
+          item.taskId,
+          item.taskCode,
+          item.title || item.taskTitle
+        );
+        return {
+          ...item,
+          taskId: matched?.id ?? item.taskId,
+          assigneeName: resolveTaskAssigneeName(matched, item.assigneeName),
+          sprintName:
+            item.sprintName ||
+            (matched?.sprintId
+              ? sprints.find((s) => s.id === matched.sprintId)?.name
+              : undefined),
+        };
+      });
     }
     return filteredTasks
       .filter((t) => t.status === "DONE")
@@ -273,57 +315,163 @@ export function SpaceReportTab({
         taskId: t.id,
         taskCode: formatTaskCode(t.id, taskNumberMap),
         title: t.title,
-        assigneeName:
-          t.assignee?.fullName ||
-          t.ownerName ||
-          t.assignee?.email ||
-          "Chưa phân công",
+        assigneeName: resolveTaskAssigneeName(t),
         completedDate: t.dueDate || t.createdAt,
         sprintName:
           sprints.find((s) => s.id === t.sprintId)?.name ||
           "Kỳ phát triển hiện tại",
       }));
-  }, [reportData, hasDataChangedSinceAi, filteredTasks, sprints, taskNumberMap]);
+  }, [reportData, hasDataChangedSinceAi, filteredTasks, sprints, taskNumberMap, memberById]);
 
-  // Section 2: Technical Impediments
+  // Section 2: Technical Impediments (Phân tích cụ thể từng trường hợp thực tế, không lặp câu chung chung)
   const impedimentsList: TechnicalImpedimentItem[] = useMemo(() => {
     if (
       reportData?.technicalImpediments &&
       reportData.technicalImpediments.length > 0
     ) {
-      return reportData.technicalImpediments;
+      return reportData.technicalImpediments.map((imp) => {
+        const matched = findTaskFromItem(imp.taskId, imp.taskCode, imp.taskTitle);
+        return {
+          ...imp,
+          taskId: matched?.id ?? imp.taskId,
+          assigneeName: resolveTaskAssigneeName(matched, imp.assigneeName),
+        };
+      });
     }
-    const highRiskTasks = filteredTasks.filter(
-      (t) =>
-        t.status !== "DONE" &&
-        (t.priority === "URGENT" || t.priority === "HIGH" || !!t.riskWarning)
-    );
 
-    return highRiskTasks.slice(0, 5).map((t) => ({
-      taskId: t.id,
-      taskCode: formatTaskCode(t.id, taskNumberMap),
-      taskTitle: t.title,
-      assigneeName:
-        t.assignee?.fullName ||
-        t.ownerName ||
-        t.assignee?.email ||
-        "Chưa phân công",
-      issueDescription:
-        t.riskWarning ||
-        "Công việc có mức độ ưu tiên cao đang mở, cần theo dõi sát tiến độ để tránh điểm nghẽn.",
-      severity: t.priority === "URGENT" ? "KHẨN CẤP" : "CAO",
-      source: "Phân tích dữ liệu trực tiếp",
-      suggestedFix:
-        "Ưu tiên rà soát tiến độ và hỗ trợ tháo gỡ sớm nếu phát sinh vướng mắc kỹ thuật.",
-    }));
-  }, [reportData, filteredTasks, taskNumberMap]);
+    const now = new Date();
+    const twoDaysLater = new Date();
+    twoDaysLater.setDate(twoDaysLater.getDate() + 2);
+    twoDaysLater.setHours(23, 59, 59, 999);
+
+    const futureSprintIds = new Set(
+      sprints.filter((s) => s.status === "FUTURE").map((s) => s.id)
+    );
+    const activeSprintIds = new Set(
+      sprints.filter((s) => s.status === "ACTIVE").map((s) => s.id)
+    );
+    const sprintNameById = new Map(sprints.map((s) => [s.id, s.name]));
+
+    const items: TechnicalImpedimentItem[] = [];
+    const seenIds = new Set<number>();
+
+    const eligibleTasks = filteredTasks.filter((t) => {
+      if (t.status === "DONE") return false;
+      if (t.sprintId && futureSprintIds.has(t.sprintId)) return false;
+      return true;
+    });
+
+    // 1. Công việc ĐÃ QUÁ HẠN (trừ việc đã nộp chờ duyệt)
+    for (const t of eligibleTasks) {
+      if (seenIds.has(t.id) || t.status === "IN_REVIEW" || !t.dueDate) continue;
+      const due = new Date(t.dueDate);
+      due.setHours(23, 59, 59, 999);
+      if (now > due) {
+        const daysLate = Math.max(
+          1,
+          Math.ceil((now.getTime() - due.getTime()) / (1000 * 60 * 60 * 24))
+        );
+        const dueStr = new Date(t.dueDate).toLocaleDateString("vi-VN");
+        const assignee = resolveTaskAssigneeName(t);
+        const statusLabel = t.status === "TODO" ? "Cần làm (chưa bắt đầu)" : "Đang làm";
+        items.push({
+          taskId: t.id,
+          taskCode: formatTaskCode(t.id, taskNumberMap),
+          taskTitle: t.title,
+          assigneeName: assignee,
+          issueDescription: `Đã trễ hạn ${daysLate} ngày so với mốc ${dueStr}, hiện vẫn ở trạng thái ${statusLabel}.`,
+          severity: daysLate >= 3 || t.priority === "URGENT" ? "KHẨN CẤP" : "CAO",
+          source: "Phân tích hạn chót thực tế",
+          suggestedFix:
+            t.status === "TODO"
+              ? `Đôn đốc ${assignee} bắt đầu xử lý ngay hoặc phân công lại và điều chỉnh hạn chót phù hợp.`
+              : `Trao đổi trực tiếp với ${assignee} để tháo gỡ vướng mắc đang làm dở và gia hạn mốc hoàn thành.`,
+        });
+        seenIds.add(t.id);
+      }
+    }
+
+    // 2. Công việc có cảnh báo rủi ro kỹ thuật cụ thể (riskWarning)
+    for (const t of eligibleTasks) {
+      if (seenIds.has(t.id) || !t.riskWarning || !t.riskWarning.trim()) continue;
+      const assignee = resolveTaskAssigneeName(t);
+      items.push({
+        taskId: t.id,
+        taskCode: formatTaskCode(t.id, taskNumberMap),
+        taskTitle: t.title,
+        assigneeName: assignee,
+        issueDescription: t.riskWarning.trim(),
+        severity: t.priority === "URGENT" ? "KHẨN CẤP" : t.priority === "HIGH" ? "CAO" : "TRUNG BÌNH",
+        source: "Cảnh báo rủi ro trên thẻ công việc",
+        suggestedFix: `Kiểm tra phương án kỹ thuật cùng ${assignee} và chuẩn bị kịch bản kiểm thử sớm cho hạng mục này.`,
+      });
+      seenIds.add(t.id);
+    }
+
+    // 3. Công việc SẮP ĐẾN HẠN trong 2 ngày tới nhưng vẫn ở TODO
+    for (const t of eligibleTasks) {
+      if (seenIds.has(t.id) || t.status !== "TODO" || !t.dueDate) continue;
+      const due = new Date(t.dueDate);
+      if (due >= now && due <= twoDaysLater) {
+        const dueStr = due.toLocaleDateString("vi-VN");
+        const assignee = resolveTaskAssigneeName(t);
+        items.push({
+          taskId: t.id,
+          taskCode: formatTaskCode(t.id, taskNumberMap),
+          taskTitle: t.title,
+          assigneeName: assignee,
+          issueDescription: `Hạn chót cận kề (${dueStr}) nhưng công việc vẫn chưa được bắt đầu triển khai.`,
+          severity: "CAO",
+          source: "Cảnh báo cận hạn chót",
+          suggestedFix: `Nhắc ${assignee} chuyển sang Đang làm ngay hôm nay hoặc chia nhỏ đầu việc nếu đang quá tải.`,
+        });
+        seenIds.add(t.id);
+      }
+    }
+
+    // 4. Công việc trong Sprint ĐANG CHẠY nhưng chưa có người phụ trách
+    for (const t of eligibleTasks) {
+      if (seenIds.has(t.id)) continue;
+      const isUnassigned = !t.ownerId && !t.assignee?.id;
+      const isInActive = activeSprintIds.size > 0 && t.sprintId != null && activeSprintIds.has(t.sprintId);
+      if (isUnassigned && isInActive) {
+        const spName = sprintNameById.get(t.sprintId!) || "Sprint hiện tại";
+        items.push({
+          taskId: t.id,
+          taskCode: formatTaskCode(t.id, taskNumberMap),
+          taskTitle: t.title,
+          assigneeName: "Chưa phân công",
+          issueDescription: `Công việc thuộc ${spName} đang diễn ra nhưng chưa có thành viên phụ trách.`,
+          severity: "TRUNG BÌNH",
+          source: "Rà soát phân công Sprint đang chạy",
+          suggestedFix: "Phân công ngay cho thành viên còn trống tải phù hợp chuyên môn để không ảnh hưởng tiến độ Sprint.",
+        });
+        seenIds.add(t.id);
+      }
+    }
+
+    return items.slice(0, 6);
+  }, [reportData, filteredTasks, sprints, taskNumberMap, memberById]);
 
   // Section 3: Member Workload Plans
   const workloadPlans: MemberWorkloadPlanItem[] = useMemo(() => {
     const remotePlans =
       reportData?.memberPlans || reportData?.memberWorkloadPlans;
     if (remotePlans && remotePlans.length > 0 && !hasDataChangedSinceAi) {
-      return remotePlans;
+      return remotePlans.map((plan) => {
+        const uid = plan.memberId ?? plan.userId;
+        const matchedMember = uid ? memberById.get(uid) : undefined;
+        return {
+          ...plan,
+          memberName: matchedMember
+            ? matchedMember.fullName ||
+              matchedMember.displayName ||
+              matchedMember.username ||
+              matchedMember.email
+            : plan.memberName,
+          jobTitle: matchedMember?.jobTitle || plan.jobTitle || plan.role,
+        };
+      });
     }
     return members.map((m) => {
       const memberTasks = filteredTasks.filter(
@@ -344,7 +492,7 @@ export function SpaceReportTab({
 
       return {
         memberId: m.id,
-        memberName: m.fullName || m.username || m.email,
+        memberName: m.fullName || m.displayName || m.username || m.email,
         jobTitle: m.jobTitle || (m.isAdmin ? "Quản lý Space" : "Thành viên"),
         doneCount: doneTasks.length,
         inProgressCount: activeTasks.length,
@@ -364,7 +512,7 @@ export function SpaceReportTab({
             : "Tiến độ ổn định, bám sát kế hoạch tiếp theo.",
       };
     });
-  }, [reportData, hasDataChangedSinceAi, members, filteredTasks]);
+  }, [reportData, hasDataChangedSinceAi, members, filteredTasks, memberById]);
 
   const executiveSummaryText =
     reportData?.summary ||
@@ -430,8 +578,34 @@ ${
     setTimeout(() => setCopied(false), 2500);
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handleExportExcel = () => {
+    const sprintLabel =
+      selectedSprintId === "ALL"
+        ? `Tất cả Sprint (${filteredTasks.length} việc)`
+        : sprints.find((s) => s.id === selectedSprintId)?.name || `Sprint #${selectedSprintId}`;
+
+    exportSpaceReportToExcel({
+      space,
+      sprintLabel,
+      tasks: filteredTasks,
+      sprints,
+      members,
+      taskNumberMap,
+      summaryText: executiveSummaryText,
+      recommendations: pmRecommendations,
+      impediments: impedimentsList,
+      isAiSynthesized: Boolean(reportData),
+      generatedAtLabel:
+        cachedTimeLabel ||
+        new Date().toLocaleString("vi-VN", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+    });
+    toast.success("Đã xuất báo cáo Excel chi tiết (3 trang tính) thành công");
   };
 
   const normalizeSeverity = (severity?: string) => {
@@ -567,14 +741,14 @@ ${
               {copied ? "Đã chép" : "Chép tóm tắt"}
             </button>
 
-            {/* Print Button */}
+            {/* Export Excel Report Button (keeps exact same button slot & style) */}
             <button
-              onClick={handlePrint}
+              onClick={handleExportExcel}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-medium transition-colors cursor-pointer shadow-2xs"
-              title="In hoặc xuất PDF báo cáo"
+              title="Xuất file Excel gồm Tổng quan, Chi tiết công việc từng thành viên và Vướng mắc kỹ thuật"
             >
               <Printer className="w-3.5 h-3.5 text-slate-500" />
-              In báo cáo
+              Xuất Excel
             </button>
           </div>
         </div>
@@ -1068,7 +1242,7 @@ ${
                 <th className="px-4 py-3 text-center">Việc đang làm</th>
                 <th className="px-4 py-3 text-center">Trạng thái tải</th>
                 <th className="px-5 py-3">Kế hoạch tiếp theo</th>
-                <th className="px-5 py-3">Ghi chú điều phối</th>
+                <th className="px-5 py-3">Mức độ hoàn thành</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -1083,6 +1257,49 @@ ${
                     : [member.currentTask, member.nextPlannedTask].filter(
                         Boolean
                       ) as string[];
+
+                // Tính trực tiếp số liệu hoàn thành thực tế của thành viên để PM rà soát nhanh
+                const uid = member.memberId ?? member.userId;
+                const mTasks = uid
+                  ? filteredTasks.filter((t) => (t.ownerId ?? t.assignee?.id) === uid)
+                  : [];
+                const mTotal = mTasks.length > 0 ? mTasks.length : (member.doneCount ?? 0) + activeCount;
+                const mDone = mTasks.length > 0 ? mTasks.filter((t) => t.status === "DONE").length : (member.doneCount ?? 0);
+                const mReview = mTasks.filter((t) => t.status === "IN_REVIEW").length;
+                const nowDate = new Date();
+                const mOverdue = mTasks.filter((t) => {
+                  if (t.status === "DONE" || t.status === "IN_REVIEW" || !t.dueDate) return false;
+                  const d = new Date(t.dueDate);
+                  d.setHours(23, 59, 59, 999);
+                  return nowDate > d;
+                }).length;
+                const mRate = mTotal > 0 ? Math.round((mDone / mTotal) * 100) : 0;
+
+                let evalLabel = "Đang tiến hành";
+                let evalClass = "bg-sky-50 text-sky-700 border-sky-200";
+                let barColor = "bg-sky-500";
+
+                if (mTotal === 0) {
+                  evalLabel = "Chưa nhận việc";
+                  evalClass = "bg-slate-100 text-slate-600 border-slate-200";
+                  barColor = "bg-slate-300";
+                } else if (mOverdue > 0) {
+                  evalLabel = `Cần chú ý (${mOverdue} trễ hạn)`;
+                  evalClass = "bg-rose-50 text-rose-700 border-rose-200";
+                  barColor = "bg-rose-500";
+                } else if (mDone === mTotal) {
+                  evalLabel = "Hoàn thành tốt";
+                  evalClass = "bg-emerald-50 text-emerald-700 border-emerald-200";
+                  barColor = "bg-emerald-500";
+                } else if (mRate >= 70) {
+                  evalLabel = "Đạt tiến độ";
+                  evalClass = "bg-emerald-50 text-emerald-700 border-emerald-200";
+                  barColor = "bg-emerald-500";
+                } else if (mReview > 0) {
+                  evalLabel = `Chờ duyệt (${mReview})`;
+                  evalClass = "bg-indigo-50 text-indigo-700 border-indigo-200";
+                  barColor = "bg-indigo-500";
+                }
 
                 return (
                   <tr
@@ -1139,11 +1356,25 @@ ${
                       </div>
                     </td>
 
-                    <td className="px-5 py-3.5 text-slate-600 text-[11px] max-w-xs">
-                      {member.keyNotes ||
-                        (member.doneCount !== undefined
-                          ? `Đã hoàn thành ${member.doneCount} công việc trong kỳ.`
-                          : "Tiến độ ổn định, bám sát kế hoạch Sprint.")}
+                    <td className="px-5 py-3.5 min-w-[200px]">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-slate-800 font-mono">
+                            {mDone}/{mTotal} việc ({mRate}%)
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${evalClass}`}
+                          >
+                            {evalLabel}
+                          </span>
+                        </div>
+                        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                            style={{ width: `${mRate}%` }}
+                          />
+                        </div>
+                      </div>
                     </td>
                   </tr>
                 );
