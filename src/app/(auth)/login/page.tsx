@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Mail,
   Lock,
@@ -9,6 +10,7 @@ import {
   Eye,
   EyeOff,
   AlertCircle,
+  CheckCircle2,
   Loader2,
   Sparkles,
   ArrowRight,
@@ -17,21 +19,42 @@ import { useAuthStore } from "@/stores/useAuthStore";
 import { authService } from "@/services/auth.service";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 
-export default function LoginPage() {
+function LoginFormContent() {
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [noticeMsg, setNoticeMsg] = useState("");
   const setAuth = useAuthStore((state) => state.setAuth);
+
+  useEffect(() => {
+    const notice = searchParams.get("notice");
+    if (notice === "password_changed") {
+      setNoticeMsg("Đổi mật khẩu thành công! Vui lòng đăng nhập lại bằng mật khẩu mới.");
+    } else if (notice === "password_reset") {
+      setNoticeMsg("Đặt lại mật khẩu qua OTP thành công! Bạn có thể đăng nhập ngay bây giờ.");
+    }
+  }, [searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setErrorMsg("");
 
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setErrorMsg("Vui lòng nhập email hoặc tên đăng nhập.");
+      return;
+    }
+    if (!password) {
+      setErrorMsg("Vui lòng nhập mật khẩu.");
+      return;
+    }
+
+    setLoading(true);
     try {
-      const data = await authService.login(email.trim(), password);
+      const data = await authService.login(trimmedEmail, password);
       setAuth(data.user, data.accessToken);
       window.location.href = "/workspaces";
     } catch (err: any) {
@@ -61,6 +84,14 @@ export default function LoginPage() {
         </p>
       </div>
 
+      {/* Success Notice (after password change/reset) */}
+      {noticeMsg && (
+        <div className="mb-5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-start gap-2.5">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+          <span>{noticeMsg}</span>
+        </div>
+      )}
+
       {/* Error Alert */}
       {errorMsg && (
         <div className="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2.5 animate-in fade-in duration-150">
@@ -70,7 +101,7 @@ export default function LoginPage() {
       )}
 
       {/* Login Form */}
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="space-y-1.5">
           <label
             htmlFor="login-email"
@@ -101,6 +132,12 @@ export default function LoginPage() {
             >
               Mật khẩu
             </label>
+            <Link
+              href="/forgot-password"
+              className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline transition-colors"
+            >
+              Quên mật khẩu?
+            </Link>
           </div>
           <div className="relative group">
             <Lock className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -170,5 +207,13 @@ export default function LoginPage() {
         <ArrowRight className="w-3.5 h-3.5" />
       </Link>
     </AuthSplitLayout>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginFormContent />
+    </Suspense>
   );
 }

@@ -18,9 +18,15 @@ import {
   Users,
   ArrowLeft,
   ShieldCheck,
+  Lock,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  Loader2,
 } from "lucide-react";
 import { User } from "@/types";
 import { userService } from "@/services/user.service";
+import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { recommendSpaceRoleForMember } from "@/utils/roleAssignment";
 
@@ -40,7 +46,7 @@ const JOB_TITLE_SUGGESTIONS = [
 
 export function UserProfileView({ targetUserId }: UserProfileViewProps) {
   const router = useRouter();
-  const { user: currentUser, updateUser } = useAuthStore();
+  const { user: currentUser, updateUser, logout } = useAuthStore();
 
   const resolvedUserId = targetUserId || currentUser?.id;
   const isOwnProfile = Boolean(currentUser?.id && resolvedUserId === currentUser.id);
@@ -61,6 +67,52 @@ export function UserProfileView({ targetUserId }: UserProfileViewProps) {
   const [jobTitle, setJobTitle] = useState("");
   const [bio, setBio] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+
+  // Change password states (only for own profile)
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState("");
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError("");
+
+    if (!currentPassword) {
+      setPasswordError("Vui lòng nhập mật khẩu hiện tại.");
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPasswordError("Mật khẩu mới phải có ít nhất 6 ký tự.");
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordError("Mật khẩu mới phải khác mật khẩu hiện tại.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError("Xác nhận mật khẩu mới không khớp.");
+      return;
+    }
+
+    try {
+      setChangingPassword(true);
+      await authService.changePassword(currentPassword, newPassword);
+      // Bắt buộc đăng xuất ngay và chuyển về trang đăng nhập để xác thực lại với mật khẩu mới
+      logout();
+      window.location.href = "/login?notice=password_changed";
+    } catch (err: any) {
+      setPasswordError(
+        err.response?.data?.message ||
+          "Không thể đổi mật khẩu. Vui lòng kiểm tra lại mật khẩu hiện tại."
+      );
+    } finally {
+      setChangingPassword(false);
+    }
+  };
 
   const populateForm = (u: User) => {
     setFullName(u.fullName || "");
@@ -490,6 +542,115 @@ export function UserProfileView({ targetUserId }: UserProfileViewProps) {
               </div>
             )}
           </div>
+
+          {/* Change Password Security Card (Only visible on own profile) */}
+          {isOwnProfile && (
+            <div className="bg-white border border-[#E5E7EB] rounded-3xl p-6 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F3F4F6]">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-[#F6F5EF] border border-[#E5E7EB] flex items-center justify-center">
+                    <Lock className="w-4 h-4 text-[#111827]" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-extrabold text-[#111827]">
+                      Đổi mật khẩu tài khoản
+                    </h3>
+                    <p className="text-[11px] text-[#6B7280]">
+                      Sau khi đổi mật khẩu thành công, hệ thống sẽ tự đăng xuất để bạn đăng nhập lại.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {passwordError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                  <span>{passwordError}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleChangePassword} noValidate className="space-y-3.5">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-[#374151] block">
+                      Mật khẩu hiện tại
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showCurrentPw ? "text" : "password"}
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        placeholder="Nhập mật khẩu cũ"
+                        className="w-full px-3.5 pr-9 py-2 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] focus:bg-white text-xs text-[#111827] focus:outline-none focus:border-[#111827]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCurrentPw((p) => !p)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#111827] cursor-pointer"
+                      >
+                        {showCurrentPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-[#374151] block">
+                      Mật khẩu mới
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showNewPw ? "text" : "password"}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="Tối thiểu 6 ký tự"
+                        className="w-full px-3.5 pr-9 py-2 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] focus:bg-white text-xs text-[#111827] focus:outline-none focus:border-[#111827]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPw((p) => !p)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#111827] cursor-pointer"
+                      >
+                        {showNewPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-[#374151] block">
+                      Xác nhận mật khẩu mới
+                    </label>
+                    <input
+                      type={showNewPw ? "text" : "password"}
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      placeholder="Nhập lại mật khẩu mới"
+                      className="w-full px-3.5 py-2 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] focus:bg-white text-xs text-[#111827] focus:outline-none focus:border-[#111827]"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-1">
+                  <button
+                    type="submit"
+                    disabled={changingPassword}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    {changingPassword ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Đang cập nhật...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Cập nhật mật khẩu &amp; Đăng xuất</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
         </div>
 
         {/* RIGHT COLUMN (1/3 width): System Member Directory (View Other Users' Profiles) */}

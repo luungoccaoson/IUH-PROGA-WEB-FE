@@ -124,7 +124,7 @@ export function SpaceAiCopilotDrawer({
   >(null);
   const [pmReportText, setPmReportText] = useState<string | null>(null);
   const [loadingPmReport, setLoadingPmReport] = useState(false);
-  const PM_SUMMARY_CACHE_KEY = `proga_pm_summary_v1_${space.id}`;
+  const PM_SUMMARY_CACHE_KEY = `proga_pm_summary_v2_${space.id}`;
 
   useEffect(() => {
     try {
@@ -247,40 +247,142 @@ export function SpaceAiCopilotDrawer({
   }, [propMinimized]);
 
   // Header Drag Handler
-    const generateLocalPmReport = (): string => {
-    const total = riskAnalysis.totalTasks;
-    const done = riskAnalysis.doneTasks;
-    const inReview = riskAnalysis.inReviewTasks;
-    const inProgress = riskAnalysis.inProgressTasks || 0;
-    const todo = riskAnalysis.todoTasks || Math.max(0, total - done - inReview - inProgress);
-
+  const generateLocalPmReport = (): string => {
+    const validTasks = existingTasks.filter((t) => !t.isDeleted);
+    const total = validTasks.length;
+    const done = validTasks.filter((t) => t.status === "DONE").length;
+    const inReview = validTasks.filter((t) => t.status === "IN_REVIEW").length;
+    const inProgress = validTasks.filter((t) => t.status === "IN_PROGRESS").length;
+    const todo = Math.max(0, total - done - inReview - inProgress);
     const donePct = total > 0 ? Math.round((done / total) * 100) : 0;
-    const inReviewPct = total > 0 ? Math.round((inReview / total) * 100) : 0;
-    const inProgressPct = total > 0 ? Math.round((inProgress / total) * 100) : 0;
-    const todoPct = total > 0 ? Math.max(0, 100 - donePct - inReviewPct - inProgressPct) : 0;
 
-    return `# BÁO CÁO TIẾN ĐỘ DỰ ÁN
+    const sortedById = [...validTasks].sort((a, b) => a.id - b.id);
+    const taskCodeMap = new Map<number, string>();
+    sortedById.forEach((t, idx) => taskCodeMap.set(t.id, `Task-${idx + 1}`));
 
-### 1. Chỉ số tổng quan
-- **Tổng công việc:** ${total}
-- **Hoàn thành:** ${done}/${total} (${donePct}%)
-- **Chờ duyệt:** ${inReview} (${inReviewPct}%)
-- **Đang làm:** ${inProgress} (${inProgressPct}%)
-- **Cần làm:** ${todo} (${todoPct}%)
-> **Đánh giá chung:** Dự án đạt ${donePct}% tiến độ.${inReview > 0 ? ` Có ${inReview} công việc đang chờ PM nghiệm thu.` : " Tiến độ các luồng công việc đang ổn định."}
+    const futureSprintIds = new Set(
+      spaceSprints.filter((s) => s.status === "FUTURE").map((s) => s.id),
+    );
+    const activeSprint = spaceSprints.find((s) => s.status === "ACTIVE");
+    const futureExcluded = validTasks.filter(
+      (t) => t.sprintId != null && futureSprintIds.has(t.sprintId),
+    ).length;
 
-### 2. Điểm nghẽn & Đề xuất hành động
-1. ${inReview > 0 ? `Nghiệm thu dứt điểm ${inReview} công việc tại cột Chờ duyệt.` : "Duy trì kiểm tra định kỳ công việc bàn giao."}
-2. ${riskAnalysis.overdueTasks > 0 ? `Tập trung giải quyết ${riskAnalysis.overdueTasks} công việc trễ hạn.` : `Đôn đốc hoàn thành ${inProgress} công việc đang làm.`}
-3. Cân đối phân bổ công việc cho thành viên còn trống tải.
+    const nowMs = Date.now();
+    const openActive = validTasks.filter(
+      (t) =>
+        t.status !== "DONE" &&
+        (t.sprintId == null || !futureSprintIds.has(t.sprintId)),
+    );
+    const overdueList = openActive.filter(
+      (t) => t.dueDate && new Date(t.dueDate).getTime() < nowMs,
+    );
 
-### 3. Việc cần xử lý ngay
-| Công việc | Trạng thái | Ưu tiên | Hành động đề xuất |
-|---|---|---|---|
-${inReview > 0 ? `| Nghiệm thu ${inReview} task Chờ duyệt | IN_REVIEW | KHẨN CẤP | PM kiểm tra & Duyệt hoàn thành |` : ""}
-${riskAnalysis.overdueTasks > 0 ? `| Xử lý ${riskAnalysis.overdueTasks} task trễ hạn | IN_PROGRESS | CAO | Đôn đốc hoàn thành sớm |` : ""}
-${inProgress > 0 && inReview === 0 && riskAnalysis.overdueTasks === 0 ? `| ${inProgress} task đang làm | IN_PROGRESS | TRUNG BÌNH | Tiếp tục triển khai |` : ""}
-`;
+    const statusVi = (st: string) =>
+      st === "DONE"
+        ? "Đã hoàn thành"
+        : st === "IN_REVIEW"
+          ? "Chờ duyệt"
+          : st === "IN_PROGRESS"
+            ? "Đang thực hiện"
+            : "Cần làm";
+    const priorityVi = (pr?: string) =>
+      pr === "URGENT"
+        ? "Khẩn cấp"
+        : pr === "HIGH"
+          ? "Cao"
+          : pr === "LOW"
+            ? "Thấp"
+            : "Trung bình";
+
+    const criticalRisks = overdueList.slice(0, 3).map((t) => {
+      const daysLate = Math.max(
+        1,
+        Math.ceil((nowMs - new Date(t.dueDate!).getTime()) / 86400000),
+      );
+      return {
+        taskCode: taskCodeMap.get(t.id) || `Task-${t.id}`,
+        title: t.title,
+        detail: `Đã quá hạn ${daysLate} ngày, hiện ở trạng thái ${statusVi(t.status)} với mức ưu tiên ${priorityVi(t.priority)}.`,
+      };
+    });
+
+    const bottlenecks: { area: string; detail: string }[] = [];
+    if (inReview > 0) {
+      bottlenecks.push({
+        area: "Cột Chờ duyệt",
+        detail: `Đang có ${inReview} công việc chờ Quản lý kiểm tra và nghiệm thu hoàn tất.`,
+      });
+    }
+    if (overdueList.length > 0) {
+      bottlenecks.push({
+        area: "Tiến độ hạn chót",
+        detail: `Có ${overdueList.length} công việc quá hạn trong phạm vi Sprint hiện tại cần ưu tiên xử lý.`,
+      });
+    }
+    if (bottlenecks.length === 0) {
+      bottlenecks.push({
+        area: "Luồng Kanban hiện tại",
+        detail: "Các cột Đang thực hiện và Chờ duyệt đang lưu thông ổn định.",
+      });
+    }
+
+    const actionPlan: { title: string; detail: string }[] = [];
+    if (inReview > 0) {
+      actionPlan.push({
+        title: "Nghiệm thu nhanh các thẻ chờ duyệt",
+        detail: `Kiểm tra và duyệt ${inReview} công việc ở cột Chờ duyệt để ghi nhận tiến độ hoàn thành.`,
+      });
+    }
+    if (overdueList.length > 0) {
+      actionPlan.push({
+        title: "Tháo gỡ công việc đã quá hạn",
+        detail: `Làm việc với người phụ trách của ${overdueList.length} công việc trễ hạn để hỗ trợ hoặc điều chỉnh hạn chót.`,
+      });
+    }
+    if (inProgress > 0) {
+      actionPlan.push({
+        title: "Theo sát các công việc đang triển khai",
+        detail: `Đôn đốc ${inProgress} công việc đang thực hiện nhằm đảm bảo bàn giao đúng mốc Sprint.`,
+      });
+    }
+    actionPlan.push({
+      title: "Cân bằng tải nhân sự",
+      detail: "Rà soát khối lượng từng thành viên để san sẻ kịp thời các công việc ưu tiên cao.",
+    });
+
+    const priorityTable = openActive.slice(0, 5).map((t) => ({
+      taskCode: taskCodeMap.get(t.id) || `Task-${t.id}`,
+      title: t.title,
+      status: statusVi(t.status),
+      priority: priorityVi(t.priority),
+      action:
+        t.status === "IN_REVIEW"
+          ? "Kiểm tra kết quả và nghiệm thu"
+          : t.dueDate && new Date(t.dueDate).getTime() < nowMs
+            ? "Ưu tiên hoàn tất ngay do đã quá hạn"
+            : !t.ownerId
+              ? "Phân công thành viên tiếp nhận"
+              : "Theo sát tiến độ bàn giao",
+    }));
+
+    return JSON.stringify({
+      metrics: {
+        total,
+        done,
+        inReview,
+        inProgress,
+        todo,
+        overdue: overdueList.length,
+        futureExcluded,
+        activeSprintName: activeSprint?.name || "",
+      },
+      summaryNote: `Dự án ${space.name} hiện đạt ${donePct}% tiến độ (${done}/${total} công việc hoàn thành).${inReview > 0 ? ` Có ${inReview} công việc đang chờ Quản lý nghiệm thu.` : ""}${overdueList.length > 0 ? ` Cần chú ý ${overdueList.length} công việc quá hạn trong Sprint hiện tại.` : ""}`,
+      criticalRisks,
+      bottlenecks,
+      actionPlan: actionPlan.slice(0, 4),
+      priorityTable,
+    });
   };
 
   const handleHeaderMouseDown = (e: React.MouseEvent) => {
@@ -845,7 +947,11 @@ ${item.suggestedMemberName ? `👤 Phân công cho: ${item.suggestedMemberName}\
   };
 
   // Step 3: Risk & Progress Analysis across project and members
-  const riskAnalysis = analyzeProjectAndMemberRisks(existingTasks, members);
+  const riskAnalysis = analyzeProjectAndMemberRisks(
+    existingTasks,
+    members,
+    spaceSprints,
+  );
 
   // Personal AI recommendations for current user
   const skillMatchedUnassigned = recommendUnassignedTasksForMember(
@@ -1336,6 +1442,8 @@ ${item.suggestedMemberName ? `👤 Phân công cho: ${item.suggestedMemberName}\
               <PmExecutiveReportView
                 reportText={pmReportText}
                 spaceName={space.name}
+                tasks={existingTasks}
+                sprints={spaceSprints}
                 onClose={() => {
                   setPmReportText(null);
                   try {
@@ -1679,6 +1787,9 @@ ${item.suggestedMemberName ? `👤 Phân công cho: ${item.suggestedMemberName}\
                                 await handleQuickTaskUpdate(sug.task, {
                                   status: sug.newStatus || "IN_PROGRESS",
                                   priority: sug.newPriority || "URGENT",
+                                  ...(sug.newDueDate
+                                    ? { dueDate: sug.newDueDate }
+                                    : {}),
                                 });
                               }
                               setActionLoadingId(null);

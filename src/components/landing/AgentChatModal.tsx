@@ -42,26 +42,25 @@ interface ChatMessage {
 export function AgentChatModal({ agent, onClose }: AgentChatModalProps) {
   if (!agent) return null;
 
-  const isPM = agent.id === "PM";
+  const isRisk = agent.id === "PM";
   const isReq = agent.id === "REQUIREMENT";
-  const isTech = agent.id === "TECHNICAL_ADVISOR";
+  const isSynth = agent.id === "INFORMATION_SYNTHESIZER";
 
   const [inputText, setInputText] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
-    if (isPM) {
+    if (isRisk) {
       return [
         {
           id: "init",
           sender: "AGENT",
-          text: `Xin chào! Tôi là **PM Agent (Project Manager Specialist)** của PROGA. 
+          text: `Xin chào! Tôi là **Schedule Risk Warning Agent** của PROGA.
 
 Tôi chuyên trách:
-- 🚦 **Giám sát & Cảnh báo bottleneck** trên các cột Kanban
-- 📈 **Dự báo ngày hoàn thành Space** dựa trên vận tốc (Velocity & Burn-down)
-- 👥 **Cân bằng tải & san sẻ công việc** cho thành viên đang quá tải
-- 📑 **Tự động tổng hợp báo cáo tuần** gửi Quản lý & Admin
+- Phát hiện sớm công việc quá hạn, chưa phân công và điểm nghẽn trong Sprint đang diễn ra
+- Cảnh báo thành viên quá tải dựa trên khối lượng thực tế và chuyên môn
+- Đề xuất phương án điều phối nhân sự hoặc gia hạn để Quản lý áp dụng chỉ với 1 chạm
 
-Bạn có thể bấm vào các tính năng gợi ý nhanh bên dưới hoặc nhập câu hỏi cụ thể để trải nghiệm ngay!`,
+Bạn có thể bấm vào các kịch bản gợi ý bên dưới hoặc nhập câu hỏi cụ thể để trải nghiệm!`,
           timestamp: "Vừa xong",
         },
       ];
@@ -70,7 +69,7 @@ Bạn có thể bấm vào các tính năng gợi ý nhanh bên dưới hoặc n
         {
           id: "init",
           sender: "AGENT",
-          text: `Xin chào! Tôi là **Requirement Agent** của PROGA. Tôi hỗ trợ bóc tách tài liệu PRD/SRS thành danh sách Task chuẩn mực, tự động đề xuất phân chia Sprints và gán độ ưu tiên.`,
+          text: `Xin chào! Tôi là **Requirement Agent** của PROGA. Tôi hỗ trợ đọc tài liệu đặc tả PDF hoặc Word, khảo sát quy mô đội ngũ theo Agile Scrum, lập kế hoạch Sprint mẫu và sinh bảng công việc WBS trên Canvas Preview.`,
           timestamp: "Vừa xong",
         },
       ];
@@ -79,7 +78,7 @@ Bạn có thể bấm vào các tính năng gợi ý nhanh bên dưới hoặc n
         {
           id: "init",
           sender: "AGENT",
-          text: `Xin chào! Tôi là **Technical Advisor Agent** của PROGA. Tôi tư vấn chuẩn kiến trúc Microservices, RESTful API, STOMP WebSocket và tối ưu hóa truy vấn Database / Caching.`,
+          text: `Xin chào! Tôi là **Information Synthesizer Agent** của PROGA. Tôi tự động tổng hợp dữ liệu tiến độ, vướng mắc kỹ thuật từ thảo luận và đánh giá mức độ hoàn thành của từng thành viên, đồng thời hỗ trợ xuất báo cáo Excel 3 trang tính.`,
           timestamp: "Vừa xong",
         },
       ];
@@ -101,77 +100,69 @@ Bạn có thể bấm vào các tính năng gợi ý nhanh bên dưới hoặc n
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
 
-  const quickPrompts = isPM
+  const quickPrompts = isRisk
     ? [
         {
-          label: "🚦 Cảnh báo bottleneck Kanban",
-          prompt: "Cảnh báo các điểm nghẽn và rủi ro trễ hạn trên bảng Kanban của Space hiện tại.",
-          reply: `### 🚦 BÁO CÁO PHÁT HIỆN ĐIỂM NGHẼN (KANBAN BOTTLENECK ANALYSIS)
+          label: "Cảnh báo điểm nghẽn Kanban",
+          prompt: "Cảnh báo các điểm nghẽn và rủi ro trễ hạn trong Sprint đang diễn ra.",
+          reply: `### CẢNH BÁO ĐIỂM NGHẼN TRONG SPRINT HIỆN TẠI
 
-1. **Điểm nghẽn nghiêm trọng tại cột CHỜ DUYỆT (IN_REVIEW):**
-   - Hiện có **4 công việc** đang tồn đọng chờ kiểm thử & nghiệm thu (vượt ngưỡng giới hạn WIP Limit: tối đa 3 thẻ).
-   - Thẻ nghẽn lâu nhất: \`Task-11: Cấu hình Docker Compose cho 6 Microservices\` đã lưu lại tại cột này hơn **48 giờ**.
+1. **Tồn đọng tại cột Chờ duyệt:**
+   - Hiện có **3 công việc** đang chờ kiểm thử và nghiệm thu quá 24 giờ.
+   - Thẻ lâu nhất: \`Task-11: Cấu hình Docker Compose cho 6 Microservices\`.
 
-2. **Nguyên nhân chính:**
-   - Người phụ trách duyệt (PM / Assistant) chưa xử lý kịp số lượng task bàn giao dồn dập vào cuối tuần.
-
-3. **Đề xuất hành động tức thì cho PM:**
-   - 👉 Ưu tiên nghiệm thu ngay \`Task-11\` và \`Task-13\` để mở khóa các công việc phụ thuộc.
-   - 👉 Nếu task cần bổ sung tài liệu, bấm nút **"Yêu cầu sửa"** kèm ghi chú rõ ràng để thành viên cập nhật lại.`,
+2. **Đề xuất hành động 1 chạm cho Quản lý:**
+   - Ưu tiên nghiệm thu \`Task-11\` để mở khóa các đầu việc phụ thuộc.
+   - Nếu cần bổ sung, chọn **"Yêu cầu sửa"** kèm ghi chú để thành viên cập nhật lại ngay.`,
         },
         {
-          label: "📈 Dự báo ngày hoàn thành (Burn-down)",
-          prompt: "Dự báo ngày hoàn thành Space và phân tích biểu đồ Burn-down chart.",
-          reply: `### 📈 DỰ BÁO TIẾN ĐỘ & BURNDOWN CHART
+          label: "Phân bổ lại công việc quá tải",
+          prompt: "Đề xuất cân bằng tải và điều phối lại công việc cho thành viên.",
+          reply: `### ĐỀ XUẤT CÂN BẰNG TẢI & ĐIỀU PHỐI NHÂN SỰ
 
-- **Vận tốc thực tế của nhóm (Actual Velocity):** Trung bình **3.8 Story Points / ngày**.
-- **Khối lượng công việc còn lại:** Còn lại **13 tasks** (ước tính 28 Story Points).
-- **Mốc hoàn thành kế hoạch:** 15/11/2026.
-- **Ngày hoàn thành dự báo của AI:** **14/11/2026** (Sớm hơn 1 ngày so với mốc cam kết).
-
-**Đánh giá mức độ an toàn:**
-🟢 **ON_TRACK (Đúng tiến độ)** — Tỷ lệ cháy điểm (Burn-rate) bám rất sát đường lý tưởng (Ideal line). Không có nguy cơ vỡ tiến độ nếu duy trì nhịp độ hiện tại.`,
-        },
-        {
-          label: "👥 Phân bổ lại công việc quá tải",
-          prompt: "Đề xuất cân bằng tải và phân bổ lại công việc cho các thành viên.",
-          reply: `### 👥 ĐỀ XUẤT CÂN BẰNG TẢI & ĐIỀU PHỐI NHÂN SỰ
-
-1. **Phát hiện thành viên quá tải:**
-   - 🔴 **Vũ Minh Trí**: Đang giữ đồng thời **3 công việc** ở trạng thái \`Đang làm\` và 1 công việc \`Chờ duyệt\` (Tổng tải: 140%).
-2. **Thành viên đang có công suất trống (Available):**
-   - 🟢 **Lưu Ngọc Cao Sơn**: Đã hoàn thành toàn bộ công việc của Sprint hiện tại (Công suất khả dụng: 80%).
+1. **Thành viên đang quá tải:**
+   - **Vũ Minh Trí**: Đang đảm nhận đồng thời 4 công việc ưu tiên cao trong Sprint hiện tại.
+2. **Thành viên có công suất khả dụng:**
+   - **Lưu Ngọc Cao Sơn**: Đã hoàn thành toàn bộ đầu việc được giao trong Sprint này.
 
 **Khuyến nghị điều phối:**
-- Chuyển giao \`Task-10: Tích hợp Redis Caching tối ưu truy vấn\` từ **Vũ Minh Trí** sang **Lưu Ngọc Cao Sơn**.
-- *Hiệu quả kỳ vọng:* Giúp giảm 40% áp lực cho thành viên nòng cốt, đảm bảo chất lượng code và phòng ngừa rủi ro trễ deadline.`,
+- Chuyển giao \`Task-10: Tích hợp thông báo Email OTP\` sang **Lưu Ngọc Cao Sơn** để giữ đúng tiến độ Sprint.`,
         },
         {
-          label: "📑 Tổng hợp báo cáo tuần cho Admin",
-          prompt: "Tổng hợp báo cáo tiến độ tuần cho Quản lý & Admin.",
-          reply: `### 📑 BÁO CÁO TIẾN ĐỘ TUẦN (WEEKLY SPRINT STATUS REPORT)
-**Dự Án:** Khóa Luận Tốt Nghiệp IUH-PROGA • **Sprint 3 (Tuần 3)**
+          label: "Kiểm tra việc chưa phân công",
+          prompt: "Rà soát các công việc chưa có người phụ trách trong Sprint đang chạy.",
+          reply: `### RÀ SOÁT CÔNG VIỆC CHƯA PHÂN CÔNG
 
-- **Tổng số công việc:** 19 tasks
-- **Tiến độ hoàn thành:** **14/19 tasks (73.7%)**
-- **Đã duyệt hoàn thành (DONE):** 8 tasks
-- **Đang chờ nghiệm thu (IN_REVIEW):** 4 tasks
-- **Đang triển khai (IN_PROGRESS):** 2 tasks
-- **Tồn đọng (TODO):** 5 tasks
-
-**Những thành tựu nổi bật:**
-- Đã hoàn tất nâng cấp Bảng Kanban 4 cột thời gian thực với WebSocket STOMP.
-- Hoàn thiện thuật toán Tự động Phân công việc (Auto-Assign) cân bằng tải theo kỹ năng.
-
-**Kế hoạch trọng tâm tuần tiếp theo:**
-- Triển khai toàn diện kịch bản Kiểm thử UAT & Đóng gói báo cáo kỹ thuật.`,
+- Phát hiện **1 công việc** thuộc Sprint đang chạy chưa có người phụ trách: \`Task-14: Kiểm thử luồng đặt lại mật khẩu OTP\`.
+- Đề xuất: Giao cho thành viên thuộc nhóm Kiểm thử đang rảnh để kịp nghiệm thu trước ngày đóng Sprint.`,
         },
       ]
-    : agent.capabilities.map((c, i) => ({
-        label: c,
-        prompt: `Hãy giải thích chi tiết và đưa ra ví dụ về: "${c}".`,
-        reply: `### CHI TIẾT TÍNH NĂNG: ${c}\n\nĐây là một trong những năng lực cốt lõi của **${agent.name}** được thiết kế nhằm tự động hóa quy trình phần mềm chuẩn mực trong PROGA.`,
-      }));
+    : isSynth
+      ? [
+          {
+            label: "Tổng hợp báo cáo tiến độ tuần",
+            prompt: "Tổng hợp báo cáo tiến độ Sprint hiện tại theo cấu trúc 3 phần.",
+            reply: `### BÁO CÁO TIẾN ĐỘ TUẦN — KHÔNG GIAN IUH-PROGA
+
+- **1. Công việc đã hoàn thành:** 14/19 công việc (73.7%), trong đó 100% đã được Quản lý nghiệm thu.
+- **2. Vướng mắc kỹ thuật:** Trích xuất từ thảo luận tại \`Task-11\` về cấu hình biến môi trường SMTP trên máy chủ Azure.
+- **3. Mức độ hoàn thành thành viên:** 4/5 thành viên đạt tiến độ tốt, 1 thành viên có 1 đầu việc cần đẩy nhanh.`,
+          },
+          {
+            label: "Xuất báo cáo Excel 3 trang tính",
+            prompt: "Cho biết cấu trúc file Excel khi xuất báo cáo tiến độ.",
+            reply: `### CẤU TRÚC FILE BÁO CÁO EXCEL 3 TRANG TÍNH
+
+1. **Tổng quan:** Chỉ số tiến độ dự án, phân loại ưu tiên và danh sách vướng mắc kèm giải pháp.
+2. **Mức độ hoàn thành thành viên:** Số việc đã xong, đang làm, chờ duyệt, trễ hạn và tỷ lệ hoàn thành của từng người.
+3. **Danh sách công việc chi tiết:** Đầy đủ mã việc, Sprint, người phụ trách, trạng thái, hạn chót và đánh giá tiến độ.`,
+          },
+        ]
+      : agent.capabilities.map((c) => ({
+          label: c,
+          prompt: `Hãy giải thích chi tiết và đưa ra ví dụ về: "${c}".`,
+          reply: `### CHI TIẾT TÍNH NĂNG: ${c}\n\nĐây là một trong những năng lực cốt lõi của **${agent.name}** được tích hợp trực tiếp trong không gian làm việc IUH-PROGA.`,
+        }));
 
   const handleSendPrompt = (text: string, customReply?: string) => {
     if (!text.trim() || loading) return;
@@ -190,17 +181,22 @@ Bạn có thể bấm vào các tính năng gợi ý nhanh bên dưới hoặc n
     setTimeout(() => {
       let replyText = customReply;
       if (!replyText) {
-        if (isPM) {
-          replyText = `### 📋 PHẢN HỒI TỪ PM AGENT
+        if (isRisk) {
+          replyText = `### PHẢN HỒI TỪ SCHEDULE RISK WARNING AGENT
 
-Cảm ơn bạn đã đặt câu hỏi: *" ${text} "*
+Đã ghi nhận câu hỏi: *"${text}"*
 
-Dựa trên dữ liệu giám sát tiến độ thực tế:
-- **Tình trạng tổng thể:** Dự án đang duy trì vận tốc ổn định.
-- **Khuyến nghị PM:** Thường xuyên rà soát bảng Kanban và duyệt sớm các công việc tại cột Chờ Duyệt để các thành viên tiếp tục nhận việc mới.
-- **Cảnh báo tự động:** Hệ thống đã đồng bộ trạng thái này tới Notification Center và Mobile Push của các thành viên liên quan.`;
+Dựa trên dữ liệu Sprint đang diễn ra:
+- **Tình trạng tổng thể:** Hệ thống đang giám sát sát các công việc sắp đến hạn và cột Chờ duyệt.
+- **Khuyến nghị:** Ưu tiên nghiệm thu sớm các thẻ đã hoàn thành để giải phóng điểm nghẽn và giữ nhịp Sprint ổn định.`;
+        } else if (isSynth) {
+          replyText = `### PHẢN HỒI TỪ INFORMATION SYNTHESIZER AGENT
+
+Đã ghi nhận yêu cầu: *"${text}"*
+
+Bạn có thể mở tab **Tổng hợp báo cáo** bên trong Không gian làm việc để xem báo cáo 3 phần trực quan và xuất file Excel 3 trang tính ngay lập tức.`;
         } else {
-          replyText = `Phản hồi từ **${agent.name}**: Yêu cầu *" ${text} "* đã được ghi nhận và phân tích thành công theo tiêu chuẩn của hệ thống PROGA.`;
+          replyText = `Phản hồi từ **${agent.name}**: Yêu cầu *"${text}"* đã được ghi nhận và sẵn sàng phân rã thành kế hoạch Sprint và danh sách công việc WBS trên Canvas Preview.`;
         }
       }
 
@@ -222,12 +218,12 @@ Dựa trên dữ liệu giám sát tiến độ thực tế:
         <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white px-5 py-4 flex items-center justify-between border-b border-slate-700/60 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center shadow-xs">
-              {isPM ? (
-                <LineChart className="w-5 h-5 text-emerald-400" />
+              {isRisk ? (
+                <AlertTriangle className="w-5 h-5 text-amber-400" />
               ) : isReq ? (
                 <FileCode2 className="w-5 h-5 text-blue-400" />
               ) : (
-                <ShieldAlert className="w-5 h-5 text-red-400" />
+                <LineChart className="w-5 h-5 text-emerald-400" />
               )}
             </div>
             <div>
