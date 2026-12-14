@@ -51,8 +51,20 @@ export function AiSprintGroup({
   // Yêu cầu: Bảng kết quả chỉ hiện 3 sprint đầu tiên, còn lại ẩn các task để người dùng tới đâu tự bấm mở tới đó
   const [isCollapsed, setIsCollapsed] = useState(groupIdx >= 3);
 
-  const shortSprintTitle = sprintName.includes(":") ? sprintName.split(":")[0].trim() : sprintName;
-  const sprintSubtitle = sprintName.includes(":") ? sprintName.split(":").slice(1).join(":").trim() : "";
+  const stripSprintDuration = (name: string) =>
+    name
+      .replace(/\s*\([^)]*(?:ngày|tuần|days?|weeks?|\d+w)\s*\)/gi, "")
+      .replace(/\s*\[\s*Thời lượng:[^\]]*\]/gi, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+
+  const cleanedSprintName = stripSprintDuration(sprintName);
+  const shortSprintTitle = cleanedSprintName.includes(":")
+    ? cleanedSprintName.split(":")[0].trim()
+    : cleanedSprintName;
+  const sprintSubtitle = cleanedSprintName.includes(":")
+    ? cleanedSprintName.split(":").slice(1).join(":").trim()
+    : "";
 
   return (
     <div
