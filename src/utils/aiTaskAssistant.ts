@@ -1,4 +1,4 @@
-import { Task, User } from "@/types";
+import { Task, User, Sprint } from "@/types";
 import {
   detectTaskCategory,
   getTaskComplexity,
@@ -489,8 +489,38 @@ export interface SpaceRiskAndProgressAnalysis {
 export function analyzeProjectAndMemberRisks(
   tasks: Task[],
   members: User[],
+  sprints: Sprint[] = [],
 ): SpaceRiskAndProgressAnalysis {
-  const activeTasks = tasks.filter((t) => !t.isDeleted);
+  const allNonDeleted = tasks.filter((t) => !t.isDeleted);
+
+  // Phân loại Sprint để CHỈ đánh giá rủi ro trên Sprint đang diễn ra (ACTIVE),
+  // tuyệt đối KHÔNG tính các Sprint tương lai (FUTURE - chưa bắt đầu) và Backlog vào rủi ro hiện tại.
+  const futureSprintIds = new Set(
+    sprints.filter((s) => s.status === "FUTURE").map((s) => s.id),
+  );
+  const activeSprintIds = new Set(
+    sprints.filter((s) => s.status === "ACTIVE").map((s) => s.id),
+  );
+  const hasAnySprints = sprints.length > 0;
+  const hasActiveSprint = activeSprintIds.size > 0;
+
+  // Phạm vi tính rủi ro & tải công việc hiện tại:
+  // - Nếu có Sprint ACTIVE: chỉ tính task thuộc Sprint ACTIVE (và task chưa hoàn thành bị sót từ Sprint CLOSED).
+  // - Không bao giờ tính task của Sprint FUTURE (chưa bắt đầu) hoặc Backlog chưa lên lịch.
+  const activeTasks = allNonDeleted.filter((t) => {
+    if (!hasAnySprints) return true;
+    if (t.sprintId && futureSprintIds.has(t.sprintId)) return false;
+    if (hasActiveSprint) {
+      if (!t.sprintId) return false; // Loại Backlog khỏi cảnh báo trễ/trống của Sprint đang chạy
+      if (activeSprintIds.has(t.sprintId)) return true;
+      // Chỉ giữ task chưa xong nếu bị sót từ Sprint đã đóng
+      return t.status !== "DONE";
+    }
+    // Không có Sprint ACTIVE nào (tất cả đều FUTURE hoặc CLOSED): chỉ tính các task đã thuộc Sprint CLOSED
+    return Boolean(t.sprintId && !futureSprintIds.has(t.sprintId));
+  });
+
+  // Tiến độ tổng thể tính trên các task thuộc phạm vi đã bắt đầu (không bị loãng bởi Sprint tương lai)
   const totalTasks = activeTasks.length;
   const doneTasks = activeTasks.filter((t) => t.status === "DONE").length;
   const inReviewTasks = activeTasks.filter(
@@ -503,14 +533,20 @@ export function analyzeProjectAndMemberRisks(
 
   const now = new Date();
   const overdueList = activeTasks.filter((t) => {
-    if (t.status === "DONE" || !t.dueDate) return false;
+    if (t.status === "DONE" || t.status === "IN_REVIEW" || !t.dueDate)
+      return false;
     const due = new Date(t.dueDate);
     due.setHours(23, 59, 59, 999);
     return now > due;
   });
 
+  // Chỉ cảnh báo việc chưa giao trong Sprint ĐANG DIỄN RA (ACTIVE)
   const unassignedList = activeTasks.filter(
-    (t) => t.status !== "DONE" && !t.ownerId && !t.assignee?.id,
+    (t) =>
+      t.status !== "DONE" &&
+      !t.ownerId &&
+      !t.assignee?.id &&
+      (!hasAnySprints || (t.sprintId != null && activeSprintIds.has(t.sprintId))),
   );
 
   const completionPercent =
@@ -697,12 +733,71 @@ export function analyzeProjectAndMemberRisks(
   }
 
   // 4. Sinh các giải pháp điều phối cụ thể (Actionable Suggestions)
+  // Quy tắc: mỗi Task chỉ có tối đa 1 giải pháp dứt điểm (usedTaskIds), không cắt ngầm .slice(0,2)
+  // để khi bấm "Áp dụng" danh sách giảm dứt khoát N -> N-1 -> 0, không bị hiện tượng chen thêm đề xuất mới.
   const suggestions: AiActionSuggestion[] = [];
+  const usedTaskIds = new Set<number>();
 
-  // Giải pháp 1: San sẻ việc từ người Quá tải sang người Đang rảnh có chuyên môn phù hợp
+  // Giải pháp 1: Xử lý dứt điểm các công việc trễ hạn trong Sprint đang chạy
+  for (const odTask of overdueList) {
+    if (usedTaskIds.has(odTask.id)) continue;
+    const transferred = getTaskTransferredOrigin(odTask);
+    const assignee = members.find(
+      (m) => m.id === odTask.ownerId || m.id === odTask.assignee?.id,
+    );
+    const aName = assignee
+      ? assignee.fullName || assignee.username
+      : "Thành viên";
+
+    const baseDate = new Date();
+    baseDate.setDate(baseDate.getDate() + 3);
+    const newDueStr = baseDate.toISOString().split("T")[0];
+    const newDueVn = new Date(newDueStr).toLocaleDateString("vi-VN");
+
+    if (odTask.status === "TODO") {
+      // Gộp thành 1 thao tác duy nhất: Bắt đầu làm + đặt Khẩn cấp (+ gia hạn 3 ngày nếu không bị khóa ngày)
+      // Tránh việc bấm xong lại sinh thêm 1 thẻ "Gia hạn thêm 3 ngày" cho chính task đó!
+      suggestions.push({
+        id: `prioritize-start-${odTask.id}`,
+        type: "PRIORITIZE_TASK",
+        title: `Kích hoạt xử lý ngay: "${odTask.title}"`,
+        problem: `Công việc đã quá hạn nhưng vẫn đang ở trạng thái Cần làm (chưa bắt đầu).`,
+        solution: transferred.isTransferred
+          ? `Chuyển ngay sang "Đang làm" và nâng ưu tiên "Khẩn cấp" để ${aName} xử lý dứt điểm.`
+          : `Chuyển sang "Đang làm", nâng ưu tiên "Khẩn cấp" và gia hạn hạn chót đến ${newDueVn} cho ${aName}.`,
+        actionLabel: transferred.isTransferred
+          ? `Áp dụng: Bắt đầu làm & Đặt Khẩn cấp`
+          : `Áp dụng: Bắt đầu làm & Gia hạn đến ${newDueVn}`,
+        task: odTask,
+        newStatus: "IN_PROGRESS",
+        newPriority: "URGENT",
+        newDueDate: transferred.isTransferred ? undefined : newDueStr,
+      });
+      usedTaskIds.add(odTask.id);
+    } else if (!transferred.isTransferred) {
+      suggestions.push({
+        id: `extend-${odTask.id}`,
+        type: "EXTEND_DUE",
+        title: `Gia hạn thêm 3 ngày cho "${odTask.title}"`,
+        problem: `Công việc đang làm dở nhưng đã quá hạn (${
+          odTask.dueDate
+            ? new Date(odTask.dueDate).toLocaleDateString("vi-VN")
+            : ""
+        }).`,
+        solution: `Điều chỉnh ngày kết thúc thêm 3 ngày để ${aName} kịp hoàn thành.`,
+        actionLabel: `Áp dụng: Gia hạn đến ${newDueVn}`,
+        task: odTask,
+        newDueDate: newDueStr,
+      });
+      usedTaskIds.add(odTask.id);
+    }
+  }
+
+  // Giải pháp 2: San sẻ việc từ người Quá tải sang người Đang rảnh có chuyên môn phù hợp
   for (const over of overloadedMembers) {
     const candidateTodoTasks = activeTasks.filter(
       (t) =>
+        !usedTaskIds.has(t.id) &&
         (t.ownerId === over.member.id || t.assignee?.id === over.member.id) &&
         t.status === "TODO",
     );
@@ -711,7 +806,6 @@ export function analyzeProjectAndMemberRisks(
       const taskToMove = candidateTodoTasks[0];
       const { category } = detectTaskCategory(taskToMove);
 
-      // Ưu tiên người rảnh có chuyên môn khớp với task
       const matchedReceiver =
         availableMembers.find((rec) => {
           const caps = getMemberCapabilities(rec.member);
@@ -730,65 +824,22 @@ export function analyzeProjectAndMemberRisks(
       suggestions.push({
         id: `reassign-${taskToMove.id}`,
         type: "REASSIGN",
-        title: `San sẻ việc chưa làm "${taskToMove.title}" sang ${recName}`,
-        problem: `${overName} đang giữ ${over.openCount} việc chưa xong (${over.overdueCount > 0 ? `có ${over.overdueCount} việc trễ hạn` : "quá tải"}).`,
-        solution: `Chuyển Task này (hiện vẫn ở Cần làm) sang cho ${recName} (hiện chỉ giữ ${matchedReceiver.openCount} việc, đúng chuyên môn).`,
-        actionLabel: `Áp dụng: Chuyển Task cho ${recName}`,
+        title: `San sẻ việc "${taskToMove.title}" sang ${recName}`,
+        problem: `${overName} đang giữ ${over.openCount} việc chưa xong trong Sprint hiện tại${over.overdueCount > 0 ? ` (${over.overdueCount} việc trễ hạn)` : ""}.`,
+        solution: `Chuyển công việc chưa bắt đầu này sang cho ${recName} (hiện giữ ${matchedReceiver.openCount} việc, phù hợp chuyên môn).`,
+        actionLabel: `Áp dụng: Chuyển cho ${recName}`,
         task: taskToMove,
         targetMember: matchedReceiver.member,
       });
+      usedTaskIds.add(taskToMove.id);
     }
   }
 
-  // Giải pháp 2: Đôn đốc công việc trễ hạn
-  for (const odTask of overdueList.slice(0, 2)) {
-    const transferred = getTaskTransferredOrigin(odTask);
-    const assignee = members.find(
-      (m) => m.id === odTask.ownerId || m.id === odTask.assignee?.id,
-    );
-    const aName = assignee
-      ? assignee.fullName || assignee.username
-      : "Thành viên";
-
-    if (odTask.status === "TODO") {
-      suggestions.push({
-        id: `prioritize-start-${odTask.id}`,
-        type: "PRIORITIZE_TASK",
-        title: `Ưu tiên bắt đầu ngay: "${odTask.title}"`,
-        problem: `Công việc đã quá hạn nhưng vẫn đang ở trạng thái Cần làm (chưa bắt đầu).`,
-        solution: `Chuyển ngay sang trạng thái "Đang làm" và nâng độ ưu tiên lên "Khẩn cấp" để ${aName} tập trung xử lý.`,
-        actionLabel: `Áp dụng: Bắt đầu làm & Đặt Khẩn cấp`,
-        task: odTask,
-        newStatus: "IN_PROGRESS",
-        newPriority: "URGENT",
-      });
-    } else if (!transferred.isTransferred) {
-      // Chỉ cho phép gia hạn nếu đây là task bình thường, không phải task tồn đọng bị khóa ngày hạn
-      const baseDate = new Date();
-      baseDate.setDate(baseDate.getDate() + 3);
-      const newDueStr = baseDate.toISOString().split("T")[0];
-      suggestions.push({
-        id: `extend-${odTask.id}`,
-        type: "EXTEND_DUE",
-        title: `Gia hạn thêm 3 ngày cho "${odTask.title}"`,
-        problem: `Công việc đang làm dở nhưng đã quá hạn (${
-          odTask.dueDate
-            ? new Date(odTask.dueDate).toLocaleDateString("vi-VN")
-            : ""
-        }).`,
-        solution: `Điều chỉnh ngày kết thúc thêm 3 ngày để ${aName} kịp hoàn thành.`,
-        actionLabel: `Áp dụng: Gia hạn đến ${new Date(newDueStr).toLocaleDateString("vi-VN")}`,
-        task: odTask,
-        newDueDate: newDueStr,
-      });
-    }
-  }
-
-  // Giải pháp 3: Giao các việc chưa có người nhận (khớp đúng người theo chuyên môn và tải thấp nhất)
-  for (const unTask of unassignedList.slice(0, 2)) {
+  // Giải pháp 3: Giao các việc chưa có người nhận trong Sprint đang diễn ra (hiển thị đầy đủ, không cắt ngầm)
+  for (const unTask of unassignedList) {
+    if (usedTaskIds.has(unTask.id)) continue;
     const { category } = detectTaskCategory(unTask);
 
-    // Tìm thành viên có năng lực phù hợp và ít việc nhất
     const sortedPool = [...memberProfiles].sort((a, b) => {
       const capsA = getMemberCapabilities(a.member);
       const capsB = getMemberCapabilities(b.member);
@@ -826,12 +877,13 @@ export function analyzeProjectAndMemberRisks(
         id: `assign-unassigned-${unTask.id}`,
         type: "ASSIGN_UNASSIGNED",
         title: `Giao việc trống "${unTask.title}" cho ${recName}`,
-        problem: `Công việc chưa có người phụ trách trong khi Sprint đang diễn ra.`,
-        solution: `Giao cho ${recName} (khớp chuyên môn ${category}, hiện chỉ giữ ${receiver.openCount} việc chưa xong).`,
+        problem: `Công việc thuộc Sprint đang chạy nhưng chưa có người phụ trách.`,
+        solution: `Giao cho ${recName} (chuyên môn phù hợp, hiện giữ ${receiver.openCount} việc chưa xong).`,
         actionLabel: `Áp dụng: Giao cho ${recName}`,
         task: unTask,
         targetMember: receiver.member,
       });
+      usedTaskIds.add(unTask.id);
     }
   }
 

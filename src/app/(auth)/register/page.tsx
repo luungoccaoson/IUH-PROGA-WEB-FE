@@ -6,6 +6,7 @@ import {
   User,
   Mail,
   Lock,
+  Phone,
   UserPlus,
   Eye,
   EyeOff,
@@ -14,14 +15,21 @@ import {
   Sparkles,
   ArrowRight,
   CheckCircle2,
+  BadgeCheck,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { authService } from "@/services/auth.service";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,50}$/;
+const PHONE_REGEX = /^[0-9+\-\s]{9,15}$/;
+
 export default function RegisterPage() {
+  const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -49,8 +57,38 @@ export default function RegisterPage() {
     e.preventDefault();
     setErrorMsg("");
 
+    const trimmedUser = username.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+    const trimmedName = fullName.trim();
+    const trimmedPhone = phoneNumber.trim();
+
+    if (!trimmedUser || !trimmedEmail || !password) {
+      setErrorMsg("Vui lòng điền đầy đủ các trường bắt buộc (Tên đăng nhập, Email, Mật khẩu).");
+      return;
+    }
+
+    if (!USERNAME_REGEX.test(trimmedUser)) {
+      setErrorMsg("Tên đăng nhập phải từ 3 đến 50 ký tự, chỉ gồm chữ, số và ký tự ., _, - (không chứa khoảng trắng).");
+      return;
+    }
+
+    if (trimmedName.length > 100) {
+      setErrorMsg("Họ và tên không được vượt quá 100 ký tự.");
+      return;
+    }
+
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
+      setErrorMsg("Địa chỉ email không đúng định dạng (ví dụ: ten@gmail.com).");
+      return;
+    }
+
+    if (trimmedPhone && !PHONE_REGEX.test(trimmedPhone)) {
+      setErrorMsg("Số điện thoại không hợp lệ (cần từ 9 đến 15 chữ số).");
+      return;
+    }
+
     if (password.length < 6) {
-      setErrorMsg("Mật khẩu cần tối thiểu 6 ký tự để đảm bảo an toàn.");
+      setErrorMsg("Mật khẩu phải có ít nhất 6 ký tự.");
       return;
     }
 
@@ -62,10 +100,16 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
-      await authService.register(username.trim(), email.trim(), password);
+      await authService.register(
+        trimmedUser,
+        trimmedEmail,
+        password,
+        trimmedName || undefined,
+        trimmedPhone || undefined
+      );
 
       // Tự động đăng nhập sau khi đăng ký thành công
-      const data = await authService.login(email.trim(), password);
+      const data = await authService.login(trimmedEmail, password);
       setAuth(data.user, data.accessToken);
       window.location.href = "/workspaces";
     } catch (err: any) {
@@ -82,7 +126,7 @@ export default function RegisterPage() {
   return (
     <AuthSplitLayout mode="register">
       {/* Form Header */}
-      <div className="space-y-2 mb-6">
+      <div className="space-y-2 mb-5">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F6F5EF] border border-[#E5E7EB] text-[11px] font-mono font-bold text-[#111827]">
           <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
           <span>Khởi tạo tài khoản</span>
@@ -104,37 +148,62 @@ export default function RegisterPage() {
       )}
 
       {/* Register Form */}
-      <form onSubmit={handleSubmit} className="space-y-3.5">
-        {/* Username */}
-        <div className="space-y-1.5">
-          <label
-            htmlFor="register-username"
-            className="text-xs font-bold text-[#111827] block"
-          >
-            Tên đăng nhập
-          </label>
-          <div className="relative group">
-            <User className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              id="register-username"
-              type="text"
-              required
-              autoComplete="username"
-              placeholder="sonluu_dev"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAF7] focus:bg-white text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:border-[#111827] focus:ring-4 focus:ring-slate-900/5 transition-all"
-            />
+      <form onSubmit={handleSubmit} noValidate className="space-y-3">
+        {/* Full Name & Username Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label
+              htmlFor="register-fullname"
+              className="text-xs font-bold text-[#111827] block"
+            >
+              Họ và tên <span className="text-[#9CA3AF] font-normal">(tùy chọn)</span>
+            </label>
+            <div className="relative group">
+              <BadgeCheck className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="register-fullname"
+                type="text"
+                maxLength={100}
+                placeholder="Nguyễn Văn A"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAF7] focus:bg-white text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:border-[#111827] focus:ring-4 focus:ring-slate-900/5 transition-all"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="register-username"
+              className="text-xs font-bold text-[#111827] block"
+            >
+              Tên đăng nhập <span className="text-rose-500">*</span>
+            </label>
+            <div className="relative group">
+              <User className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="register-username"
+                type="text"
+                required
+                minLength={3}
+                maxLength={50}
+                autoComplete="username"
+                placeholder="sonluu_dev"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAF7] focus:bg-white text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:border-[#111827] focus:ring-4 focus:ring-slate-900/5 transition-all"
+              />
+            </div>
           </div>
         </div>
 
         {/* Email */}
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <label
             htmlFor="register-email"
             className="text-xs font-bold text-[#111827] block"
           >
-            Email cá nhân hoặc công việc
+            Email <span className="text-rose-500">*</span>
           </label>
           <div className="relative group">
             <Mail className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -143,7 +212,7 @@ export default function RegisterPage() {
               type="email"
               required
               autoComplete="email"
-              placeholder="developer@proga.vn"
+              placeholder="developer@gmail.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAF7] focus:bg-white text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:border-[#111827] focus:ring-4 focus:ring-slate-900/5 transition-all"
@@ -151,14 +220,35 @@ export default function RegisterPage() {
           </div>
         </div>
 
+        {/* Phone (Optional) */}
+        <div className="space-y-1">
+          <label
+            htmlFor="register-phone"
+            className="text-xs font-bold text-[#111827] block"
+          >
+            Số điện thoại <span className="text-[#9CA3AF] font-normal">(không bắt buộc)</span>
+          </label>
+          <div className="relative group">
+            <Phone className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="register-phone"
+              type="tel"
+              placeholder="0912345678"
+              value={phoneNumber}
+              onChange={(e) => setPhoneNumber(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAF7] focus:bg-white text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:border-[#111827] focus:ring-4 focus:ring-slate-900/5 transition-all"
+            />
+          </div>
+        </div>
+
         {/* Password */}
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <div className="flex items-center justify-between">
             <label
               htmlFor="register-password"
               className="text-xs font-bold text-[#111827] block"
             >
-              Mật khẩu
+              Mật khẩu <span className="text-rose-500">*</span>
             </label>
             {password && (
               <span className="text-[11px] font-semibold text-[#6B7280]">
@@ -193,7 +283,6 @@ export default function RegisterPage() {
             </button>
           </div>
 
-          {/* Password Strength Bars */}
           {password && (
             <div className="grid grid-cols-4 gap-1.5 pt-1">
               {[1, 2, 3, 4].map((step) => (
@@ -211,12 +300,12 @@ export default function RegisterPage() {
         </div>
 
         {/* Confirm Password */}
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <label
             htmlFor="register-confirm-password"
             className="text-xs font-bold text-[#111827] block"
           >
-            Xác nhận mật khẩu
+            Xác nhận mật khẩu <span className="text-rose-500">*</span>
           </label>
           <div className="relative group">
             <Lock className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -264,7 +353,7 @@ export default function RegisterPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full py-3.5 rounded-xl bg-[#111827] hover:bg-[#1F2937] active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-slate-900/15 transition-all flex items-center justify-center gap-2 mt-5 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer group"
+          className="w-full py-3 rounded-xl bg-[#111827] hover:bg-[#1F2937] active:scale-[0.99] text-white font-bold text-sm shadow-lg shadow-slate-900/15 transition-all flex items-center justify-center gap-2 mt-4 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer group"
         >
           {loading ? (
             <>
