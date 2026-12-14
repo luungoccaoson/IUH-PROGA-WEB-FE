@@ -481,6 +481,11 @@ ${text.trim()}`;
         let offsetDays = 0;
         for (let i = 0; i < uniqueSprintNames.length; i++) {
           const rawName = uniqueSprintNames[i];
+          const cleanSprintTitle = rawName
+            .replace(/\s*\([^)]*(?:ngày|tuần|days?|weeks?|\d+w)\s*\)/gi, "")
+            .replace(/\s*\[\s*Thời lượng:[^\]]*\]/gi, "")
+            .replace(/\s{2,}/g, " ")
+            .trim();
           const durationDays = sprintCustomDays[rawName] || 7;
           const sprintStart = addDays(startDate, offsetDays);
           const sprintEnd = addDays(sprintStart, durationDays - 1);
@@ -488,8 +493,8 @@ ${text.trim()}`;
 
           const createdSprint = await sprintService.createSprint({
             spaceId: newSpace.id,
-            name: rawName.includes(":") ? rawName : `${rawName}: Phân Rã AI`,
-            goal: `Mục tiêu phát triển cho ${rawName}`,
+            name: cleanSprintTitle.includes(":") ? cleanSprintTitle : `${cleanSprintTitle}: Phân Rã AI`,
+            goal: `Mục tiêu phát triển cho ${cleanSprintTitle}`,
             status: i === 0 ? "ACTIVE" : "FUTURE",
             startDate: `${sprintStart}T08:00:00`,
             endDate: `${sprintEnd}T18:00:00`,
@@ -576,7 +581,11 @@ ${item.suggestedMemberName ? `👤 Phân công cho: ${item.suggestedMemberName}\
 
         // For each decomposed task, put into matching existing Sprint or create new Sprint if needed
         for (const item of result.tasks) {
-          const rawSprintName = item.sprint || "Sprint 1";
+          const rawSprintName = (item.sprint || "Sprint 1")
+            .replace(/\s*\([^)]*(?:ngày|tuần|days?|weeks?|\d+w)\s*\)/gi, "")
+            .replace(/\s*\[\s*Thời lượng:[^\]]*\]/gi, "")
+            .replace(/\s{2,}/g, " ")
+            .trim();
           const cleanName = rawSprintName.includes(":") ? rawSprintName.split(":")[0].trim() : rawSprintName;
           const durationDays = sprintCustomDays[rawSprintName] || 7;
 

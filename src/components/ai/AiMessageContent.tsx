@@ -360,10 +360,13 @@ export function AiMessageContent({
       setIsApproved(true);
       const sprintDetails = activeSprints
         .map((s, sIdx) => {
+          const cleanNumber = s.number
+            .replace(/\s*\([^)]*(?:ngày|tuần|days?|weeks?|\d+w)\s*\)/gi, "")
+            .trim();
           const taskListStr = s.tasks
             .map((t, tIdx) => `Task ${sIdx + 1}.${tIdx + 1}: ${t.title}`)
             .join(" | ");
-          return `- ${s.number} (${s.durationDays} ngày) [Phạm vi: ${s.scope}] -> GỒM ĐÚNG ${s.tasks.length} TASK: ${taskListStr}`;
+          return `- ${cleanNumber} [Phạm vi: ${s.scope}] [Thời lượng: ${s.durationDays} ngày] -> GỒM ĐÚNG ${s.tasks.length} TASK: ${taskListStr}`;
         })
         .join("\n");
 
@@ -372,7 +375,7 @@ Quy mô: ${activeSprints.length} Sprint (Tổng ${totalSprintDays} ngày).
 Danh sách các Sprint và toàn bộ Task đã chốt:
 ${sprintDetails}
 
-Yêu cầu AI: Bắt đầu phân rã bảng Task WBS chi tiết. BẮT BUỘC giữ nguyên 100% đúng ${activeSprints.length} Sprint, đúng số ngày và toàn bộ danh sách các Task của từng Sprint như trên.`;
+Yêu cầu AI: Bắt đầu phân rã bảng Task WBS chi tiết. BẮT BUỘC giữ nguyên 100% đúng ${activeSprints.length} Sprint và toàn bộ danh sách các Task của từng Sprint như trên. Tên trường "sprint" chỉ ghi ngắn gọn dạng "Sprint 1: Mục tiêu", tuyệt đối KHÔNG ghi "(7 ngày)" hay "(14 ngày)" vào tên Sprint.`;
 
       onSendMessage(approvalMessage);
     };
