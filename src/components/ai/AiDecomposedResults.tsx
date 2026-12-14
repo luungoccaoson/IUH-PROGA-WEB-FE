@@ -148,39 +148,37 @@ export function AiDecomposedResults({
     }
   };
 
-  // Yêu cầu: Tự động nhận diện Sprint 2 tuần (14 ngày) từ bản kế hoạch demo plan
+  // Tự động nhận diện số ngày tùy chỉnh (vd 10 ngày / 14 ngày) từ bản kế hoạch demo hoặc tin nhắn duyệt
   useEffect(() => {
     if (availableSprints.length === 0) return;
 
-    // Gather all plan text from previous assistant messages
-    const planText = (messages || [])
-      .filter((m) => m.senderType === "ASSISTANT" && m.messageContent)
+    const allPlanText = (messages || [])
+      .filter((m) => m.messageContent)
       .map((m) => m.messageContent)
       .join("\n");
 
     availableSprints.forEach((sp) => {
       if (!activeSprintDays[sp]) {
-        let detectedDays = 7; // Mặc định 1 tuần
+        let detectedDays = 7;
 
-        // Check if sprint title itself mentions 2 tuần / 14 ngày
-        const lowerSp = sp.toLowerCase();
-        if (
-          lowerSp.includes("2 tuần") ||
-          lowerSp.includes("14 ngày") ||
-          lowerSp.includes("2w") ||
-          lowerSp.includes("2 weeks")
-        ) {
-          detectedDays = 14;
-        } else {
-          // Check plan text for Sprint number (e.g. "Sprint 2" with "(2 tuần)")
-          const spNumMatch = sp.match(/Sprint\s*(\d+)/i);
-          if (spNumMatch) {
-            const num = spNumMatch[1];
-            const regex = new RegExp(
+        const spNumMatch = sp.match(/Sprint\s*(\d+)/i);
+        if (spNumMatch) {
+          const num = spNumMatch[1];
+          // Check explicit "[Thời lượng: X ngày]" from approval message first
+          const exactDurationMatch = allPlanText.match(
+            new RegExp(`Sprint\\s*${num}[^\\n]*\\[Thời lượng:\\s*(\\d+)\\s*ngày\\]`, "i"),
+          );
+          if (exactDurationMatch) {
+            const parsedDays = parseInt(exactDurationMatch[1], 10);
+            if (!isNaN(parsedDays) && parsedDays >= 3 && parsedDays <= 60) {
+              detectedDays = parsedDays;
+            }
+          } else {
+            const regex14 = new RegExp(
               `Sprint\\s*${num}[^:\\n]*\\([^)]*(?:2\\s*tuần|14\\s*ngày)[^)]*\\)|Sprint\\s*${num}[^:\\n]*:[^\\n]*(?:2\\s*tuần|14\\s*ngày)`,
               "i",
             );
-            if (regex.test(planText)) {
+            if (regex14.test(allPlanText)) {
               detectedDays = 14;
             }
           }
