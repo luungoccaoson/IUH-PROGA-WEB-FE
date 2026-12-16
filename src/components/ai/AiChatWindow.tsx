@@ -289,6 +289,43 @@ export function AiChatWindow({
                           </button>
                         )}
                       </div>
+                    ) : content.startsWith("[AI_RETRY_REQUIRED]") || content.startsWith("⚠️") ? (
+                      (() => {
+                        const cleanMsg = content.replace(/^\[AI_RETRY_REQUIRED\]\s*/i, "").trim();
+                        let lastUserPrompt = "";
+                        for (let prevIdx = index - 1; prevIdx >= 0; prevIdx--) {
+                          if (messages[prevIdx]?.senderType === "USER" && messages[prevIdx]?.messageContent) {
+                            lastUserPrompt = messages[prevIdx].messageContent;
+                            break;
+                          }
+                        }
+                        return (
+                          <div className="space-y-3">
+                            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950">
+                              <RefreshCw className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                              <div className="space-y-1">
+                                <p className="font-bold text-xs text-amber-900">
+                                  Phân rã chi tiết tạm bị gián đoạn — chưa tạo bảng công việc
+                                </p>
+                                <p className="text-xs text-amber-800 leading-relaxed">
+                                  {cleanMsg}
+                                </p>
+                              </div>
+                            </div>
+                            {lastUserPrompt && (
+                              <button
+                                type="button"
+                                disabled={loading}
+                                onClick={() => onSendMessage(lastUserPrompt)}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+                              >
+                                <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                                <span>{loading ? "Đang chạy lại..." : "Thử phân rã lại ngay"}</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()
                     ) : (
                       <AiMessageContent
                         content={content}
