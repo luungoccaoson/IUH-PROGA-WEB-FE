@@ -29,6 +29,8 @@ import { userService } from "@/services/user.service";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { recommendSpaceRoleForMember } from "@/utils/roleAssignment";
+import { validateStrongPassword } from "@/utils/passwordValidation";
+import { PasswordStrengthMeter } from "@/components/auth/PasswordStrengthMeter";
 
 interface UserProfileViewProps {
   targetUserId?: number;
@@ -118,10 +120,9 @@ export function UserProfileView({ targetUserId }: UserProfileViewProps) {
       setPasswordError("Vui lòng nhập mật khẩu hiện tại.");
       return;
     }
-    if (!strongPwRegex.test(newPassword)) {
-      setPasswordError(
-        "Mật khẩu mới phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt (không chứa khoảng trắng)."
-      );
+    const strongPwError = validateStrongPassword(newPassword, "Mật khẩu mới");
+    if (strongPwError) {
+      setPasswordError(strongPwError);
       return;
     }
     if (newPassword === currentPassword) {
@@ -640,8 +641,11 @@ export function UserProfileView({ targetUserId }: UserProfileViewProps) {
                       <input
                         type={showNewPw ? "text" : "password"}
                         value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="≥ 8 ký tự: chữ hoa, thường, số, ký tự đặc biệt"
+                        onChange={(e) => {
+                          setNewPassword(e.target.value);
+                          if (passwordError) setPasswordError("");
+                        }}
+                        placeholder="≥8 ký tự, Hoa, thường, số, ký tự đặc biệt"
                         className="w-full px-3.5 pr-9 py-2 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] focus:bg-white text-xs text-[#111827] focus:outline-none focus:border-[#111827]"
                       />
                       <button
@@ -661,12 +665,27 @@ export function UserProfileView({ targetUserId }: UserProfileViewProps) {
                     <input
                       type={showNewPw ? "text" : "password"}
                       value={confirmNewPassword}
-                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      onChange={(e) => {
+                        setConfirmNewPassword(e.target.value);
+                        if (passwordError) setPasswordError("");
+                      }}
                       placeholder="Nhập lại mật khẩu mới"
-                      className="w-full px-3.5 py-2 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] focus:bg-white text-xs text-[#111827] focus:outline-none focus:border-[#111827]"
+                      className={`w-full px-3.5 py-2 rounded-xl border bg-[#F9FAFB] focus:bg-white text-xs text-[#111827] focus:outline-none ${
+                        confirmNewPassword && confirmNewPassword !== newPassword
+                          ? "border-rose-300 focus:border-rose-500"
+                          : confirmNewPassword && confirmNewPassword === newPassword
+                          ? "border-emerald-300 focus:border-emerald-600"
+                          : "border-[#E5E7EB] focus:border-[#111827]"
+                      }`}
                     />
                   </div>
                 </div>
+
+                {newPassword && (
+                  <div className="p-3 rounded-xl bg-[#F9FAFB] border border-[#E5E7EB]">
+                    <PasswordStrengthMeter password={newPassword} compact />
+                  </div>
+                )}
 
                 {/* Xác thực OTP qua email tài khoản trước khi đổi mật khẩu */}
                 <div className="p-3.5 rounded-2xl bg-[#F6F5EF] border border-[#E5E7EB] space-y-2.5">
