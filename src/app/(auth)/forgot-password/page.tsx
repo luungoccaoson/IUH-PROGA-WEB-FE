@@ -79,8 +79,8 @@ export default function ForgotPasswordPage() {
       setErrorMsg("Mã OTP phải gồm đúng 6 chữ số được gửi trong email.");
       return;
     }
-    if (newPassword.length < 6) {
-      setErrorMsg("Mật khẩu mới phải có ít nhất 6 ký tự.");
+    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s])\S{8,100}$/.test(newPassword)) {
+      setErrorMsg("Mật khẩu mới phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt (không chứa khoảng trắng).");
       return;
     }
     if (newPassword !== confirmPassword) {

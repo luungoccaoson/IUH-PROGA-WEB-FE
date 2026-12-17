@@ -72,21 +72,56 @@ export function UserProfileView({ targetUserId }: UserProfileViewProps) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [changePwOtp, setChangePwOtp] = useState("");
+  const [changePwOtpSentMsg, setChangePwOtpSentMsg] = useState("");
+  const [sendingChangePwOtp, setSendingChangePwOtp] = useState(false);
+  const [changePwOtpCooldown, setChangePwOtpCooldown] = useState(0);
   const [showCurrentPw, setShowCurrentPw] = useState(false);
   const [showNewPw, setShowNewPw] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState("");
 
+  useEffect(() => {
+    if (changePwOtpCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setChangePwOtpCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [changePwOtpCooldown]);
+
+  const handleSendChangePasswordOtp = async () => {
+    if (sendingChangePwOtp || changePwOtpCooldown > 0) return;
+    setPasswordError("");
+    setChangePwOtpSentMsg("");
+    try {
+      setSendingChangePwOtp(true);
+      const res = await authService.sendChangePasswordOtp();
+      setChangePwOtpSentMsg(res.message);
+      setChangePwOtpCooldown(res.cooldownSeconds ?? 45);
+    } catch (err: any) {
+      setPasswordError(
+        err.response?.data?.message || "Không thể gửi mã OTP xác nhận đổi mật khẩu."
+      );
+    } finally {
+      setSendingChangePwOtp(false);
+    }
+  };
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordError("");
+
+    const strongPwRegex =
+      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s])\S{8,100}$/;
 
     if (!currentPassword) {
       setPasswordError("Vui lòng nhập mật khẩu hiện tại.");
       return;
     }
-    if (newPassword.length < 6) {
-      setPasswordError("Mật khẩu mới phải có ít nhất 6 ký tự.");
+    if (!strongPwRegex.test(newPassword)) {
+      setPasswordError(
+        "Mật khẩu mới phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt (không chứa khoảng trắng)."
+      );
       return;
     }
     if (newPassword === currentPassword) {
@@ -97,17 +132,21 @@ export function UserProfileView({ targetUserId }: UserProfileViewProps) {
       setPasswordError("Xác nhận mật khẩu mới không khớp.");
       return;
     }
+    if (!/^\d{6}$/.test(changePwOtp.trim())) {
+      setPasswordError("Vui lòng bấm 'Gửi mã OTP về email' và nhập đủ 6 chữ số OTP xác nhận.");
+      return;
+    }
 
     try {
       setChangingPassword(true);
-      await authService.changePassword(currentPassword, newPassword);
+      await authService.changePassword(currentPassword, newPassword, changePwOtp.trim());
       // Bắt buộc đăng xuất ngay và chuyển về trang đăng nhập để xác thực lại với mật khẩu mới
       logout();
       window.location.href = "/login?notice=password_changed";
     } catch (err: any) {
       setPasswordError(
         err.response?.data?.message ||
-          "Không thể đổi mật khẩu. Vui lòng kiểm tra lại mật khẩu hiện tại."
+          "Không thể đổi mật khẩu. Vui lòng kiểm tra lại mật khẩu hiện tại hoặc mã OTP."
       );
     } finally {
       setChangingPassword(false);
@@ -602,7 +641,7 @@ export function UserProfileView({ targetUserId }: UserProfileViewProps) {
                         type={showNewPw ? "text" : "password"}
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="Tối thiểu 6 ký tự"
+                        placeholder="≥ 8 ký tự: chữ hoa, thường, số, ký tự đặc biệt"
                         className="w-full px-3.5 pr-9 py-2 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] focus:bg-white text-xs text-[#111827] focus:outline-none focus:border-[#111827]"
                       />
                       <button
@@ -625,6 +664,63 @@ export function UserProfileView({ targetUserId }: UserProfileViewProps) {
                       onChange={(e) => setConfirmNewPassword(e.target.value)}
                       placeholder="Nhập lại mật khẩu mới"
                       className="w-full px-3.5 py-2 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] focus:bg-white text-xs text-[#111827] focus:outline-none focus:border-[#111827]"
+                    />
+                  </div>
+                </div>
+
+                {/* Xác thực OTP qua email tài khoản trước khi đổi mật khẩu */}
+                <div className="p-3.5 rounded-2xl bg-[#F6F5EF] border border-[#E5E7EB] space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-[#111827] flex items-center gap-1.5">
+                        <Mail className="w-3.5 h-3.5 text-indigo-600" />
+                        <span>Xác nhận OTP qua email ({profileUser.email})</span>
+                      </p>
+                      <p className="text-[11px] text-[#6B7280]">
+                        Bấm gửi mã OTP 6 chữ số về email của bạn rồi nhập vào ô bên dưới để xác nhận đổi mật khẩu.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={sendingChangePwOtp || changePwOtpCooldown > 0}
+                      onClick={handleSendChangePasswordOtp}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-[#D1D5DB] text-[#111827] text-xs font-bold transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+                    >
+                      {sendingChangePwOtp ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>Đang gửi OTP...</span>
+                        </>
+                      ) : changePwOtpCooldown > 0 ? (
+                        <span>Gửi lại sau {changePwOtpCooldown}s</span>
+                      ) : (
+                        <>
+                          <Mail className="w-3.5 h-3.5 text-indigo-600" />
+                          <span>Gửi mã OTP về email</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {changePwOtpSentMsg && (
+                    <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-medium flex items-center gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>{changePwOtpSentMsg}</span>
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-[#374151] block">
+                      Mã OTP xác nhận (6 chữ số)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={changePwOtp}
+                      onChange={(e) => setChangePwOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      placeholder="Nhập 6 chữ số OTP từ hộp thư"
+                      className="w-full sm:w-64 px-3.5 py-2 rounded-xl border border-[#E5E7EB] bg-white text-xs font-mono font-bold tracking-[0.25em] text-[#111827] focus:outline-none focus:border-[#111827]"
                     />
                   </div>
                 </div>

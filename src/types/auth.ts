@@ -15,7 +15,14 @@ export interface User {
 }
 
 export interface AuthResponse {
-  accessToken: string;
-  refreshToken: string;
-  user: User;
+  accessToken?: string;
+  refreshToken?: string;
+  tokenType?: string;
+  user?: User;
+  otpRequired?: boolean;
+  challengeId?: string;
+  otpPurpose?: string;
+  otpEmail?: string;
+  expiresInSeconds?: number;
+  resendCooldownSeconds?: number;
 }

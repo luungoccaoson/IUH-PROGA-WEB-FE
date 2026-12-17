@@ -27,14 +27,23 @@ function LoginFormContent() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [noticeMsg, setNoticeMsg] = useState("");
+  const [noticeType, setNoticeType] = useState<"success" | "warning">("success");
   const setAuth = useAuthStore((state) => state.setAuth);
 
   useEffect(() => {
     const notice = searchParams.get("notice");
     if (notice === "password_changed") {
-      setNoticeMsg("Đổi mật khẩu thành công! Vui lòng đăng nhập lại bằng mật khẩu mới.");
+      setNoticeType("success");
+      setNoticeMsg("Đổi mật khẩu (đã xác thực OTP) thành công! Vui lòng đăng nhập lại bằng mật khẩu mới.");
     } else if (notice === "password_reset") {
+      setNoticeType("success");
       setNoticeMsg("Đặt lại mật khẩu qua OTP thành công! Bạn có thể đăng nhập ngay bây giờ.");
+    } else if (notice === "session_idle_timeout") {
+      setNoticeType("warning");
+      setNoticeMsg("Phiên làm việc đã tự động đăng xuất sau 5 phút không hoạt động. Vui lòng đăng nhập lại.");
+    } else if (notice === "session_replaced") {
+      setNoticeType("warning");
+      setNoticeMsg("Tài khoản đã được đăng nhập trên một trình duyệt Web khác. Phiên làm việc trước đó đã tự động kết thúc.");
     }
   }, [searchParams]);
 
@@ -55,8 +64,12 @@ function LoginFormContent() {
     setLoading(true);
     try {
       const data = await authService.login(trimmedEmail, password);
-      setAuth(data.user, data.accessToken);
-      window.location.href = "/workspaces";
+      if (data.user && data.accessToken) {
+        setAuth(data.user, data.accessToken);
+        window.location.href = "/workspaces";
+      } else {
+        setErrorMsg("Không nhận được phiên đăng nhập từ máy chủ. Vui lòng thử lại.");
+      }
     } catch (err: any) {
       console.error(err);
       setErrorMsg(
@@ -84,10 +97,20 @@ function LoginFormContent() {
         </p>
       </div>
 
-      {/* Success Notice (after password change/reset) */}
+      {/* Notice Banner (password change/reset or 10-min idle timeout) */}
       {noticeMsg && (
-        <div className="mb-5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex items-start gap-2.5">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+        <div
+          className={`mb-5 p-3.5 rounded-2xl border text-xs font-medium flex items-start gap-2.5 ${
+            noticeType === "warning"
+              ? "bg-amber-50 border-amber-200 text-amber-900"
+              : "bg-emerald-50 border-emerald-200 text-emerald-800"
+          }`}
+        >
+          {noticeType === "warning" ? (
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+          )}
           <span>{noticeMsg}</span>
         </div>
       )}
