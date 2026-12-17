@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   User,
   Mail,
@@ -20,12 +21,15 @@ import {
 import { useAuthStore } from "@/stores/useAuthStore";
 import { authService } from "@/services/auth.service";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
+import { validateStrongPassword } from "@/utils/passwordValidation";
+import { PasswordStrengthMeter } from "@/components/auth/PasswordStrengthMeter";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const USERNAME_REGEX = /^[a-zA-Z0-9._-]{3,50}$/;
 const PHONE_REGEX = /^[0-9+\-\s]{9,15}$/;
 
 export default function RegisterPage() {
+  const router = useRouter();
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -37,21 +41,6 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const setAuth = useAuthStore((state) => state.setAuth);
-
-  // Simple visual password strength indicator
-  const passwordStrength = useMemo(() => {
-    if (!password) return { score: 0, label: "", color: "bg-slate-200" };
-    let score = 0;
-    if (password.length >= 6) score++;
-    if (password.length >= 8) score++;
-    if (/[A-Z]/.test(password) && /[0-9]/.test(password)) score++;
-    if (/[^A-Za-z0-9]/.test(password)) score++;
-
-    if (score <= 1) return { score: 1, label: "Yếu", color: "bg-rose-500" };
-    if (score === 2) return { score: 2, label: "Trung bình", color: "bg-amber-500" };
-    if (score === 3) return { score: 3, label: "Khá tốt", color: "bg-sky-500" };
-    return { score: 4, label: "Mạnh", color: "bg-emerald-500" };
-  }, [password]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,8 +76,9 @@ export default function RegisterPage() {
       return;
     }
 
-    if (password.length < 6) {
-      setErrorMsg("Mật khẩu phải có ít nhất 6 ký tự.");
+    const strongPwError = validateStrongPassword(password, "Mật khẩu");
+    if (strongPwError) {
+      setErrorMsg(strongPwError);
       return;
     }
 
@@ -100,7 +90,7 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
-      await authService.register(
+      const registerData = await authService.register(
         trimmedUser,
         trimmedEmail,
         password,
@@ -108,10 +98,37 @@ export default function RegisterPage() {
         trimmedPhone || undefined
       );
 
-      // Tự động đăng nhập sau khi đăng ký thành công
-      const data = await authService.login(trimmedEmail, password);
-      setAuth(data.user, data.accessToken);
-      window.location.href = "/workspaces";
+      if (registerData.otpRequired && registerData.challengeId) {
+        const now = Date.now();
+        sessionStorage.setItem(
+          "proga_pending_otp",
+          JSON.stringify({
+            challengeId: registerData.challengeId,
+            purpose: "REGISTER",
+            otpEmail: registerData.otpEmail || trimmedEmail,
+            accountLabel: trimmedEmail,
+            expiresAt: now + (registerData.expiresInSeconds ?? 300) * 1000,
+            cooldownUntil: now + (registerData.resendCooldownSeconds ?? 45) * 1000,
+          })
+        );
+        router.push(
+          `/verify-otp?mode=register&challengeId=${encodeURIComponent(registerData.challengeId)}`
+        );
+        return;
+      }
+
+      if (registerData.user && registerData.accessToken) {
+        setAuth(registerData.user, registerData.accessToken);
+        window.location.href = "/workspaces";
+        return;
+      }
+
+      // Fallback nếu backend không yêu cầu OTP
+      const loginData = await authService.login(trimmedEmail, password);
+      if (loginData.user && loginData.accessToken) {
+        setAuth(loginData.user, loginData.accessToken);
+        window.location.href = "/workspaces";
+      }
     } catch (err: any) {
       console.error(err);
       setErrorMsg(
@@ -243,20 +260,12 @@ export default function RegisterPage() {
 
         {/* Password */}
         <div className="space-y-1">
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="register-password"
-              className="text-xs font-bold text-[#111827] block"
-            >
-              Mật khẩu <span className="text-rose-500">*</span>
-            </label>
-            {password && (
-              <span className="text-[11px] font-semibold text-[#6B7280]">
-                Độ mạnh:{" "}
-                <span className="text-[#111827]">{passwordStrength.label}</span>
-              </span>
-            )}
-          </div>
+          <label
+            htmlFor="register-password"
+            className="text-xs font-bold text-[#111827] block"
+          >
+            Mật khẩu <span className="text-rose-500">*</span>
+          </label>
           <div className="relative group">
             <Lock className="w-4 h-4 text-[#6B7280] group-focus-within:text-[#111827] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -264,7 +273,7 @@ export default function RegisterPage() {
               type={showPassword ? "text" : "password"}
               required
               autoComplete="new-password"
-              placeholder="Tối thiểu 6 ký tự"
+              placeholder="≥8 ký tự, Hoa, thường, số, ký tự đặc biệt"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full pl-10 pr-11 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAF7] focus:bg-white text-sm text-[#111827] placeholder:text-slate-400 focus:outline-none focus:border-[#111827] focus:ring-4 focus:ring-slate-900/5 transition-all"
@@ -283,20 +292,7 @@ export default function RegisterPage() {
             </button>
           </div>
 
-          {password && (
-            <div className="grid grid-cols-4 gap-1.5 pt-1">
-              {[1, 2, 3, 4].map((step) => (
-                <div
-                  key={step}
-                  className={`h-1 rounded-full transition-all duration-300 ${
-                    step <= passwordStrength.score
-                      ? passwordStrength.color
-                      : "bg-slate-200"
-                  }`}
-                />
-              ))}
-            </div>
-          )}
+          <PasswordStrengthMeter password={password} compact />
         </div>
 
         {/* Confirm Password */}

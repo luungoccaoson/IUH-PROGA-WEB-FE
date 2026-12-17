@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { authService } from "@/services/auth.service";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
+import { validateStrongPassword } from "@/utils/passwordValidation";
+import { PasswordStrengthMeter } from "@/components/auth/PasswordStrengthMeter";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -79,8 +81,9 @@ export default function ForgotPasswordPage() {
       setErrorMsg("Mã OTP phải gồm đúng 6 chữ số được gửi trong email.");
       return;
     }
-    if (newPassword.length < 6) {
-      setErrorMsg("Mật khẩu mới phải có ít nhất 6 ký tự.");
+    const strongPwError = validateStrongPassword(newPassword, "Mật khẩu mới");
+    if (strongPwError) {
+      setErrorMsg(strongPwError);
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -220,9 +223,12 @@ export default function ForgotPasswordPage() {
                 id="reset-new-password"
                 type={showNewPassword ? "text" : "password"}
                 required
-                placeholder="Tối thiểu 6 ký tự"
+                placeholder="≥8 ký tự, Hoa, thường, số, ký tự đặc biệt"
                 value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
+                onChange={(e) => {
+                  setNewPassword(e.target.value);
+                  if (errorMsg) setErrorMsg("");
+                }}
                 className="w-full pl-10 pr-11 py-2.5 rounded-xl border border-[#E5E7EB] bg-[#FAFAF7] focus:bg-white text-sm text-[#111827] focus:outline-none focus:border-[#111827] focus:ring-4 focus:ring-slate-900/5 transition-all"
               />
               <button
@@ -233,6 +239,7 @@ export default function ForgotPasswordPage() {
                 {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
+            <PasswordStrengthMeter password={newPassword} compact />
           </div>
 
           <div className="space-y-1">

@@ -14,8 +14,26 @@ export interface User {
   createdAt: string;
 }
 
+export type OtpPurpose = 'LOGIN' | 'REGISTER';
+
 export interface AuthResponse {
-  accessToken: string;
-  refreshToken: string;
-  user: User;
+  accessToken?: string;
+  refreshToken?: string;
+  tokenType?: string;
+  user?: User;
+  otpRequired?: boolean;
+  challengeId?: string;
+  otpPurpose?: OtpPurpose;
+  otpEmail?: string;
+  expiresInSeconds?: number;
+  resendCooldownSeconds?: number;
+}
+
+export interface PendingOtpSession {
+  challengeId: string;
+  purpose: OtpPurpose;
+  otpEmail: string;
+  accountLabel: string;
+  expiresAt: number;
+  cooldownUntil: number;
 }
