@@ -8,13 +8,15 @@ export const apiClient = axios.create({
   baseURL: API_GATEWAY_URL,
   headers: {
     "Content-Type": "application/json",
+    "X-Client-Platform": "WEB",
   },
   timeout: 60000,
 });
 
-// Request Interceptor: Attach JWT Bearer token
+// Request Interceptor: Attach JWT Bearer token & Web platform header
 apiClient.interceptors.request.use(
   (config) => {
+    config.headers["X-Client-Platform"] = "WEB";
     if (typeof window !== "undefined") {
       const token = localStorage.getItem("accessToken");
       if (token) {
@@ -26,13 +28,29 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error),
 );
 
-// Response Interceptor: Handle 401 Unauthorized & Refresh Token logic
+// Response Interceptor: Handle SESSION_REPLACED & 401 Unauthorized
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+    const status = error.response?.status;
+    const errMsg: string = error.response?.data?.message || "";
 
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    // Nếu tài khoản vừa bị đăng nhập trên 1 trình duyệt Web khác -> đá phiên cũ ra ngay lập tức
+    if (status === 401 && errMsg.includes("SESSION_REPLACED")) {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("accessToken");
+        localStorage.removeItem("refreshToken");
+        localStorage.removeItem("user");
+        localStorage.removeItem("proga_last_activity_at");
+        if (!window.location.pathname.startsWith("/login")) {
+          window.location.href = "/login?notice=session_replaced";
+        }
+      }
+      return Promise.reject(error);
+    }
+
+    if (status === 401 && originalRequest && !originalRequest._retry) {
       originalRequest._retry = true;
 
       try {
@@ -56,6 +74,7 @@ apiClient.interceptors.response.use(
           localStorage.removeItem("accessToken");
           localStorage.removeItem("refreshToken");
           localStorage.removeItem("user");
+          localStorage.removeItem("proga_last_activity_at");
           window.location.href = "/login";
         }
         return Promise.reject(refreshError);

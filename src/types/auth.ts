@@ -23,7 +23,7 @@ export interface AuthResponse {
   user?: User;
   otpRequired?: boolean;
   challengeId?: string;
-  otpPurpose?: OtpPurpose;
+  otpPurpose?: OtpPurpose | string;
   otpEmail?: string;
   expiresInSeconds?: number;
   resendCooldownSeconds?: number;

@@ -21,6 +21,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     if (typeof window !== 'undefined') {
       localStorage.setItem('accessToken', accessToken);
       localStorage.setItem('user', JSON.stringify(user));
+      localStorage.setItem('proga_last_activity_at', String(Date.now()));
     }
     set({ user, accessToken, isAuthenticated: true });
   },
@@ -59,6 +60,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
       localStorage.removeItem('user');
+      localStorage.removeItem('proga_last_activity_at');
     }
     set({ user: null, accessToken: null, isAuthenticated: false });
   },

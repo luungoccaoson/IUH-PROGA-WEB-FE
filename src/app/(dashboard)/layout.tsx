@@ -16,6 +16,7 @@ import {
 import { useAuthStore } from "@/stores/useAuthStore";
 import { usePathname } from "next/navigation";
 import { workspaceService } from "@/services/workspace.service";
+import { authService } from "@/services/auth.service";
 import { Workspace, Space } from "@/types";
 import { NotificationBell } from "@/components/shared/NotificationBell";
 
@@ -444,7 +445,8 @@ export default function DashboardLayout({
           </div>
 
           <button
-            onClick={() => {
+            onClick={async () => {
+              await authService.logout();
               logout();
               window.location.href = "/";
             }}

@@ -32,6 +32,25 @@ export function NotificationBell({ className = "" }: NotificationBellProps) {
   const [selectedDetail, setSelectedDetail] = useState<AppNotification | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const isOpenRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  // Chỉ tải nhẹ số lượng chưa đọc khi chạy nền (tiết kiệm băng thông, tránh gọi trùng /user/{id})
+  const fetchUnreadCountOnly = async () => {
+    if (!user?.id) return;
+    if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+    try {
+      const count = await notificationService.getUnreadCount(user.id);
+      setUnreadCount(count);
+    } catch (err) {
+      console.warn("Failed to load unread count:", err);
+    }
+  };
+
+  // Chỉ tải toàn bộ danh sách thông báo khi người dùng mở chuông (hoặc khi chuông đang mở)
   const fetchNotifications = async () => {
     if (!user?.id) return;
     try {
@@ -47,29 +66,56 @@ export function NotificationBell({ className = "" }: NotificationBellProps) {
   };
 
   useEffect(() => {
-    fetchNotifications();
+    if (!user?.id) return;
+    fetchUnreadCountOnly();
 
-    // Tự động kiểm tra thời gian thực mỗi 4 giây
-    const interval = setInterval(fetchNotifications, 4000);
+    // Tối ưu: chỉ kiểm tra nhẹ unread-count mỗi 20 giây khi tab đang mở (không gọi tải toàn bộ list mỗi 4s)
+    const interval = setInterval(() => {
+      if (isOpenRef.current) {
+        fetchNotifications();
+      } else {
+        fetchUnreadCountOnly();
+      }
+    }, 20000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        if (isOpenRef.current) {
+          fetchNotifications();
+        } else {
+          fetchUnreadCountOnly();
+        }
+      }
+    };
 
     // Lắng nghe qua BroadcastChannel giữa các tab trình duyệt
     let bc: BroadcastChannel | null = null;
     try {
       bc = new BroadcastChannel("proga_notifications");
       bc.onmessage = () => {
-        fetchNotifications();
+        if (isOpenRef.current) {
+          fetchNotifications();
+        } else {
+          fetchUnreadCountOnly();
+        }
       };
     } catch {}
 
     const handleUpdate = () => {
-      fetchNotifications();
+      if (isOpenRef.current) {
+        fetchNotifications();
+      } else {
+        fetchUnreadCountOnly();
+      }
     };
+    document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("space_tasks_updated", handleUpdate);
     window.addEventListener("task_status_changed", handleUpdate);
 
     return () => {
       clearInterval(interval);
       if (bc) bc.close();
+      document.removeEventListener("visibilitychange", handleVisibility);
       window.removeEventListener("space_tasks_updated", handleUpdate);
       window.removeEventListener("task_status_changed", handleUpdate);
     };
