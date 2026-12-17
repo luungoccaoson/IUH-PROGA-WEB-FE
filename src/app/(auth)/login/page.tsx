@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Mail,
   Lock,
@@ -20,6 +20,7 @@ import { authService } from "@/services/auth.service";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 
 function LoginFormContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -55,8 +56,29 @@ function LoginFormContent() {
     setLoading(true);
     try {
       const data = await authService.login(trimmedEmail, password);
-      setAuth(data.user, data.accessToken);
-      window.location.href = "/workspaces";
+      if (data.otpRequired && data.challengeId) {
+        const now = Date.now();
+        sessionStorage.setItem(
+          "proga_pending_otp",
+          JSON.stringify({
+            challengeId: data.challengeId,
+            purpose: "LOGIN",
+            otpEmail: data.otpEmail || trimmedEmail,
+            accountLabel: trimmedEmail,
+            expiresAt: now + (data.expiresInSeconds ?? 300) * 1000,
+            cooldownUntil: now + (data.resendCooldownSeconds ?? 45) * 1000,
+          })
+        );
+        router.push(
+          `/verify-otp?mode=login&challengeId=${encodeURIComponent(data.challengeId)}`
+        );
+        return;
+      }
+
+      if (data.user && data.accessToken) {
+        setAuth(data.user, data.accessToken);
+        window.location.href = "/workspaces";
+      }
     } catch (err: any) {
       console.error(err);
       setErrorMsg(
