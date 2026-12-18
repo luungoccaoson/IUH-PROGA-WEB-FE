@@ -40,7 +40,7 @@ function LoginFormContent() {
       setNoticeMsg("Đặt lại mật khẩu qua OTP thành công! Bạn có thể đăng nhập ngay bây giờ.");
     } else if (notice === "session_idle_timeout") {
       setNoticeType("warning");
-      setNoticeMsg("Phiên làm việc đã tự động đăng xuất sau 5 phút không hoạt động. Vui lòng đăng nhập lại.");
+      setNoticeMsg("Phiên làm việc đã tự động đăng xuất sau 20 phút không hoạt động. Vui lòng đăng nhập lại.");
     } else if (notice === "session_replaced") {
       setNoticeType("warning");
       setNoticeMsg("Tài khoản đã được đăng nhập trên một trình duyệt Web khác. Phiên làm việc trước đó đã tự động kết thúc.");
