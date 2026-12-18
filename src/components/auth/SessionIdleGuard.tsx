@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { authService } from "@/services/auth.service";
 
-const IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5 phút không hoạt động -> tự đăng xuất
+const IDLE_TIMEOUT_MS = 20 * 60 * 1000; // 20 phút không hoạt động -> tự đăng xuất
 const CHECK_INTERVAL_MS = 15 * 1000; // Kiểm tra mỗi 15 giây (chỉ khi tab hiển thị)
 const ACTIVITY_THROTTLE_MS = 5 * 1000; // Ghi localStorage tối đa 5 giây/lần
 export const LAST_ACTIVITY_STORAGE_KEY = "proga_last_activity_at";
@@ -22,7 +22,7 @@ const ACTIVITY_EVENTS: Array<keyof WindowEventMap> = [
 
 /**
  * Bảo vệ phiên làm việc trên Web:
- * 1. Tự động đăng xuất sau 5 phút không có tương tác nào trên trang.
+ * 1. Tự động đăng xuất sau 20 phút không có tương tác nào trên trang.
  * 2. Kiểm tra phiên đơn theo nền tảng WEB (nếu đăng nhập trên trình duyệt Web khác,
  *    phiên Web cũ sẽ tự động bị đăng xuất; vẫn cho phép 1 Web + 1 Mobile cùng lúc).
  */
@@ -54,7 +54,7 @@ export function SessionIdleGuard() {
       hasLoggedOutRef.current = true;
       localStorage.removeItem(LAST_ACTIVITY_STORAGE_KEY);
       if (reason === "session_idle_timeout") {
-        // Thông báo BE giải phóng phiên Web khi hết hạn 5 phút
+        // Thông báo BE giải phóng phiên Web khi hết hạn 20 phút
         void authService.logout();
       }
       logout();
